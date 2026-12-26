@@ -5,6 +5,9 @@ A **React + TypeScript + MapLibre GL** and **Django + Django REST Framework** we
 - **Hosted Application (Netlify + Railway):** https://routeweather-truck-routing.netlify.app
 - **GitHub Repository:** https://github.com/mohith7655/routeweather-truck-routing
 - **Django Backend Health Check:** https://weather-truck-routing-production-d6e8ebf7.up.railway.app/api/health/
+- **Walkthrough Video (Loom):** *(add your 5–10 min Loom link here after recording)*
+
+![RouteWeather comparing three Valhalla commercial truck routes from Denver to Chicago with ETA checkpoints, feathered weather corridor heatmap, and 48-hour forecast slider.](docs/screenshot.png)
 
 ---
 
