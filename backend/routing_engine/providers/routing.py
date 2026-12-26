@@ -51,7 +51,7 @@ TARGET_ROUTE_COUNT = 3
 OVERLAP_DUPLICATE_THRESHOLD = 0.86
 MAX_DURATION_RATIO = 2.35
 MAX_ENDPOINT_SNAP_MILES = 30.0
-VALHALLA_MAX_STRAIGHT_MILES = 900.0
+VALHALLA_MAX_STRAIGHT_MILES = 925.0
 TARE_TRUCK_WEIGHT_LB = 35_000.0
 LB_TO_KG = 0.45359237
 
@@ -268,6 +268,10 @@ def _query_valhalla(
         loc: dict = {"lat": pt.lat, "lon": pt.lon}
         if 0 < idx < len(waypoints) - 1:
             loc["type"] = "through"
+            loc["radius"] = 200
+        else:
+            # 500m radius lets city-center geocodes (e.g. pedestrian town squares) snap to truck-legal arterials
+            loc["radius"] = 500
         locs.append(loc)
 
     body: dict = {
@@ -664,6 +668,32 @@ def fetch_distinct_routes(
             "No continuous drivable highway route connects this origin and destination "
             "(the locations may be separated by an ocean or lack truck-accessible roads)."
         )
+
+    # Guard against US pene-exclaves (e.g., Bellingham, WA -> Point Roberts, WA) where the only
+    # practical road passes through Canada and a 12-hour domestic border penalty forces an absurd detour.
+    shortest_primary_miles = min(r.total_miles for r in valid_primary)
+    if (
+        domestic_us
+        and provider.id == "valhalla"
+        and shortest_primary_miles > max(120.0, straight_miles * 3.5)
+    ):
+        try:
+            unpenalized = [
+                r
+                for r in _dispatch_query(
+                    provider,
+                    [origin, destination],
+                    load_lb,
+                    alternatives=True,
+                    domestic_us=False,
+                )
+                if _endpoints_match(r, origin, destination)
+            ]
+            if unpenalized and min(r.total_miles for r in unpenalized) < shortest_primary_miles * 0.5:
+                valid_primary = unpenalized
+                domestic_us = False
+        except ProviderError:
+            pass
 
     for r in valid_primary:
         r.crosses_border = _detect_border_crossing(r, domestic_us)

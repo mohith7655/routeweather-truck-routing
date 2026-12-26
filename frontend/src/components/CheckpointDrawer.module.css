@@ -5,7 +5,7 @@
   z-index: 14;
   width: 470px;
   max-width: calc(100% - 28px);
-  max-height: calc(100% - 178px);
+  max-height: calc(100% - 232px);
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-subtle);
@@ -88,6 +88,7 @@
 .tableWrap {
   overflow-y: auto;
   flex: 1;
+  padding-bottom: 12px;
 }
 
 .table {
@@ -160,4 +161,16 @@
   text-align: center;
   color: var(--text-muted);
   font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  .drawer {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100% - 62px);
+    z-index: 25;
+  }
 }

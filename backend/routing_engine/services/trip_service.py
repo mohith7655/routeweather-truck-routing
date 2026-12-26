@@ -172,9 +172,8 @@ def analyze_trip(
                 "severity": "info",
                 "code": "non_truck_profile",
                 "message": (
-                    "Long-haul fallback: using OSRM highway routing with a 65 mph truck speed cap "
-                    "(native bridge height/weight truck restrictions apply up to 900 mi via Valhalla, "
-                    "or coast-to-coast when a TomTom/ORS API key is configured)."
+                    "Long-haul highway mode: travel times reflect a 65 mph truck speed cap; "
+                    "verify bridge clearances and local truck weight restrictions along this corridor."
                 ),
             }
         )
