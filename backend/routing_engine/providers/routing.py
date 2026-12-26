@@ -756,7 +756,7 @@ def fetch_distinct_routes(
             domestic_vias = [v for v in via_points if not is_outside_us_land(v.lat, v.lon)]
             via_points = domestic_vias if domestic_vias else via_points
 
-        max_probes = 6
+        max_probes = 6 if provider.id == "valhalla" else 4
         probe_vias = via_points[:max_probes]
         via_routes: list[RouteOption] = []
 
@@ -784,7 +784,7 @@ def fetch_distinct_routes(
                         accepted.append(cand)
                         break
         else:
-            with ThreadPoolExecutor(max_workers=2) as pool:
+            with ThreadPoolExecutor(max_workers=4) as pool:
                 futures = {
                     pool.submit(
                         _dispatch_query,
