@@ -10,11 +10,11 @@ A **React + TypeScript + MapLibre GL** and **Django + Django REST Framework** we
 
 ## Key Capabilities
 
-- **3 Distinct Truck Route Options**: Uses zero-key **Valhalla native commercial truck routing** (`costing="truck"`, 72 ft length, 13.5 ft height, 5 axles, 35,000 lb tare + cargo weight, `use_ferry=0`, domestic US border penalty) up to 900 mi straight-line, with transparent OSRM 65 mph fallback on coast-to-coast hauls (or pluggable **TomTom Commercial Truck** / **OpenRouteService HGV** via `.env`). Rejects disconnected/ocean-snapped routes, avoids Canada/Mexico shortcuts on contiguous US hauls (warning explicitly when a border crossing is unavoidable), and uses native `exclude_locations` + dual-scale road-relative waypoints to surface 3 distinct corridors.
+- **3 Distinct Truck Route Options**: Uses zero-key **Valhalla native commercial truck routing** (`costing="truck"`, 72 ft length, 13.5 ft height, 8.5 ft width, 35,000 lb tare + cargo weight, 5 axles, `use_ferry=0`, domestic US border penalty) up to 925 mi straight-line, with transparent OSRM 65 mph fallback on longer hauls (or pluggable **TomTom Commercial Truck** / **OpenRouteService HGV** via `.env`). Rejects disconnected/ocean-snapped routes, avoids Canada/Mexico shortcuts on contiguous US hauls (with a pene-exclave guard and explicit border warnings), and uses native `exclude_locations`, road-relative waypoints, and wide chord-perpendicular offsets to surface 3 distinct corridors.
 - **ETA-Matched Checkpoint Weather (10 / 25 / 50 mi)**: Places checkpoints along exact highway geometry using Voronoi midpoint boundaries so summed risk miles equal exact route distance. Cumulative driving time is calculated in UTC and displayed in each checkpoint's local IANA timezone (DST-safe), sampling Open-Meteo at each checkpoint's specific arrival hour.
 - **Exact Risk & Load-Weight Rules**: Implements every Wind, Rain, Snow, and Load-Weight escalation rule without premature rounding, with per-checkpoint factor attribution (`wind`, `rain`, `snow`, `load_30k_no_travel`, `load_40k_severe`).
-- **Transparent Route Recommendation**: Ranks routes by **No Travel miles → Severe miles → High miles → Distance-weighted Average Risk → Travel Time**, generating plain-English rationale citing the exact deciding metric, plus a **Do Not Travel** advisory whenever all routes hit No Travel conditions.
-- **60 FPS 0–48 Hour Corridor Weather Heatmap**: Fetches the 49-hour corridor grid once in the background and renders smooth, Mercator-aligned bilinear spatial + linear temporal interpolation onto an offscreen `<canvas>` via direct `Uint32Array` pixel writes uploaded to a MapLibre GL `CanvasSource`. Supports **Combined Risk**, **Wind**, **Rain**, and **Snow** overlays, Play/Pause (`1x`/`2x`/`4x`), keyboard scrubbing, and synchronized live truck markers showing where each truck sits at `departure + t`.
+- **Transparent Route Recommendation**: Ranks routes by **No Travel miles → Severe miles → High miles → Distance-weighted Average Risk → Travel Time**, generating plain-English rationale citing the exact deciding metric (including longer-route average-risk tradeoffs), plus a **Do Not Travel** advisory whenever all routes hit No Travel conditions.
+- **Smooth 0–48 Hour Corridor Weather Heatmap**: Fetches the 49-hour corridor grid once in the background and renders C² quintic smootherstep spatial + linear temporal interpolation with a zero-allocation `Uint32Array` active-pixel pass and 512-entry packed RGBA color LUTs uploaded to a MapLibre GL `CanvasSource`. Supports **Combined Risk**, **Wind**, **Rain**, and **Snow** overlays, Play/Pause (`1x`/`2x`/`4x`), keyboard scrubbing, and synchronized live truck markers showing where each truck sits at `departure + t`.
 
 ---
 
@@ -25,8 +25,8 @@ flowchart LR
     UI["React + TypeScript + MapLibre GL"] -- "GET /api/geocode/" --> API["Django + DRF API"]
     UI -- "POST /api/trips/analyze/" --> API
     UI -- "POST /api/trips/heatmap/" --> API
-    API -- "Cached autocomplete" --> GEO["Photon / Nominatim"]
-    API -- "3 distinct corridors" --> ROUTE["OSRM (default)\nor ORS HGV / TomTom Truck"]
+    API -- "Cached autocomplete" --> GEO["Photon / Open-Meteo /\nNominatim"]
+    API -- "3 distinct corridors" --> ROUTE["Valhalla Truck (default ≤925 mi)\nOSRM / ORS HGV / TomTom"]
     API -- "Batched hourly forecasts" --> WX["Open-Meteo"]
     UI -- "Positron vector tiles" --> TILES["OpenFreeMap"]
     UI -- "0-48h Uint32Array canvas" --> GPU["WebGL CanvasSource Heatmap"]
@@ -46,24 +46,24 @@ weather-truck-routing/
 │   │   │   ├── geometry.py         # Haversine, speed-cap, RDP, overlap, corridor grid
 │   │   │   └── checkpoints.py      # 10/25/50 mi Voronoi sampling & timezone ETAs
 │   │   ├── providers/
-│   │   │   ├── geocoding.py        # Photon + Nominatim fallback (24h cache)
-│   │   │   ├── routing.py          # OSRM / ORS HGV / TomTom + 3-route synthesizer
+│   │   │   ├── geocoding.py        # Photon -> Open-Meteo -> Nominatim (24h cache)
+│   │   │   ├── routing.py          # Valhalla Truck / OSRM / ORS HGV / TomTom + 3-route synthesizer
 │   │   │   ├── weather.py          # Open-Meteo batcher, unit check, sub-hour sampling
 │   │   │   └── http.py / errors.py # Pooled HTTP client, retries & typed errors
 │   │   ├── services/
 │   │   │   ├── trip_service.py     # End-to-end trip orchestration
 │   │   │   └── heatmap_service.py  # 49-hour corridor matrix builder
 │   │   ├── api/                    # DRF serializers, views, exception handler, URLs
-│   │   └── tests/                  # 63 automated pytest unit & API tests
+│   │   └── tests/                  # 66 automated pytest unit & API tests
 │   ├── requirements.txt
 │   └── .env.example
 ├── frontend/
 │   ├── src/
 │   │   ├── engine/
 │   │   │   ├── riskRules.ts        # Exact thresholds + continuous heatmap scoring
-│   │   │   ├── heatmapRenderer.ts  # Mercator-aligned 60 FPS Uint32Array canvas engine
+│   │   │   ├── heatmapRenderer.ts  # Zero-allocation quintic smootherstep + packed LUT canvas engine
 │   │   │   ├── truckProgress.ts    # Time-synced truck position interpolation
-│   │   │   └── engine.test.ts      # Vitest unit tests
+│   │   │   └── engine.test.ts      # 7 Vitest unit tests
 │   │   ├── components/             # TripForm, PlaceSearchInput, RouteCards, CorridorMap,
 │   │   │                           # ForecastTimeline, CheckpointDrawer
 │   │   ├── services/api.ts         # Typed fetch client with AbortController
@@ -119,7 +119,7 @@ cp .env.example .env
 python manage.py runserver
 ```
 
-> **Zero-key default:** Works out of the box using OSRM + Open-Meteo + Photon/Nominatim. To use commercial HGV truck routing, optionally add `ORS_API_KEY` or `TOMTOM_API_KEY` in `backend/.env`.
+> **Zero-key default:** Works out of the box using **Valhalla native truck routing** (up to 925 mi straight-line, with OSRM 65 mph highway fallback on longer hauls) + **Open-Meteo** weather + **Photon / Open-Meteo Geocoding / Nominatim**. To enable native commercial truck restrictions coast-to-coast, optionally add `ORS_API_KEY` or `TOMTOM_API_KEY` in `backend/.env`.
 
 ### 2. Frontend (React + Vite)
 
@@ -134,11 +134,11 @@ Open **http://localhost:5173** — Vite proxies `/api/*` straight to Django on `
 ### 3. Run Tests & Production Build
 
 ```bash
-# Backend (63 unit + integration tests, zero network calls)
+# Backend (66 unit + integration tests, zero network calls)
 cd backend
 pytest -v
 
-# Frontend (unit tests, TypeScript check, Vite production bundle)
+# Frontend (7 unit tests, TypeScript check, Vite production bundle)
 cd frontend
 npm test
 npm run typecheck
@@ -172,9 +172,18 @@ For Render, push to GitHub and connect the repo — `render.yaml` configures hea
 
 ---
 
+## Known Limitations & Design Notes
+
+- **Long-haul truck restrictions (`>925 mi` straight-line):** Zero-key Valhalla caps single-request distance near 1,500 km, so longer hauls transparently fall back to OSRM with a 65 mph truck speed cap and display an advisory to verify bridge clearances and weight limits.
+- **No Travel ranking safety guard:** Tier 0 (`No Travel miles`) is evaluated ahead of the spec's `Severe → High → Average Risk → Travel Time` criteria so a route crossing No Travel conditions never beats a drivable Severe route.
+- **Open-Meteo rate limit:** Single trips and normal browsing stay well inside Open-Meteo's free tier (600 coordinates/min); rapid back-to-back uncached requests can return a polite `429` retry message.
+- **Forecast horizon:** Checkpoints beyond Open-Meteo's 16-day window are marked *No forecast* and recommendation is withheld until complete coverage exists.
+
+---
+
 ## 5–10 Minute Loom Walkthrough Guide
 
-1. **Problem & Live Demo (2 min)**: Load *Denver → Chicago* or *Sacramento → Reno* at `42,000 lb` and `25 mi` interval. Show the 3 distinct routes, risk-colored highway segments, stacked risk bars, and recommendation rationale.
+1. **Problem & Live Demo (2 min)**: Load *Denver → Chicago* or *Sacramento → Reno* at `42,000 lb` and `25 mi` interval. Show the 3 distinct truck routes, risk-colored highway segments, stacked risk bars, and recommendation rationale.
 2. **Load Rules & Interval Switching (1.5 min)**: Toggle load weight below `30,000 lb` vs `45,000 lb` to show the live load-rule banner and risk escalation on windy segments; switch interval between `10 / 25 / 50 mi` and click checkpoints to inspect local ETAs and triggered rules.
-3. **60 FPS Corridor Heatmap & 0–48h Slider (2 min)**: Play and scrub the 0–48h slider, switch across **Risk / Wind / Rain / Snow**, and highlight the synchronized truck markers moving along each route relative to advancing storm fronts.
-4. **Architecture & Code Quality (2 min)**: Walk through `backend/routing_engine/domain/` (pure risk/ranking/Voronoi checkpoints), `providers/routing.py` (deduplication + perpendicular via-waypoint synthesis), `frontend/src/engine/heatmapRenderer.ts` (Mercator-aligned `Uint32Array` canvas texture), and the 70 automated tests (`pytest` + `vitest`).
+3. **Smooth Corridor Heatmap & 0–48h Slider (2 min)**: Play and scrub the 0–48h slider, switch across **Risk / Wind / Rain / Snow**, and highlight the synchronized truck markers moving along each route relative to advancing storm fronts.
+4. **Architecture & Code Quality (2 min)**: Walk through `backend/routing_engine/domain/` (pure risk/ranking/Voronoi checkpoints), `providers/routing.py` (Valhalla truck costing, border/ocean guards, `exclude_locations` + via-waypoint synthesis), `frontend/src/engine/heatmapRenderer.ts` (zero-allocation quintic smootherstep + packed RGBA LUT canvas renderer), and the **73 automated tests** (`66` pytest + `7` vitest).
