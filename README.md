@@ -2,7 +2,9 @@
 
 A **React + TypeScript + MapLibre GL** and **Django + Django REST Framework** web application that helps truck drivers and dispatchers choose the safest route based on **ETA-matched weather forecasts, cargo load weight, and travel time**.
 
-- **Hosted Frontend (Netlify):** https://routeweather-truck-routing.netlify.app
+- **Hosted Application (Netlify + Railway):** https://routeweather-truck-routing.netlify.app
+- **GitHub Repository:** https://github.com/mohith7655/routeweather-truck-routing
+- **Django Backend Health Check:** https://weather-truck-routing-production-d6e8ebf7.up.railway.app/api/health/
 
 ---
 

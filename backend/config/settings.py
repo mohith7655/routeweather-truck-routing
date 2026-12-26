@@ -25,6 +25,8 @@ for _host_env in ("RENDER_EXTERNAL_HOSTNAME", "RAILWAY_PUBLIC_DOMAIN"):
     _auto_host = os.getenv(_host_env, "").strip()
     if _auto_host and _auto_host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_auto_host)
+if os.getenv("RAILWAY_PUBLIC_DOMAIN") and "healthcheck.railway.app" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("healthcheck.railway.app")
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",

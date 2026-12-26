@@ -6,10 +6,10 @@
   publish = "dist"
   environment = { NODE_VERSION = "22" }
 
-# Replace https://your-backend.onrender.com with your hosted Django URL (from Render/Railway)
+# Proxy /api/* to hosted Django REST backend on Railway
 [[redirects]]
   from = "/api/*"
-  to = "https://your-backend.onrender.com/api/:splat"
+  to = "https://weather-truck-routing-production-d6e8ebf7.up.railway.app/api/:splat"
   status = 200
   force = true
 
