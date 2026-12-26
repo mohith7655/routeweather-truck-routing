@@ -57,9 +57,9 @@ export function PlaceSearchInput({
     }
 
     const controller = new AbortController();
+    setLoading(true);
+    setSearchError(null);
     const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setSearchError(null);
       try {
         const res = await geocodePlaces(trimmed, controller.signal);
         setSuggestions(res);

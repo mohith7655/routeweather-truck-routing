@@ -113,6 +113,10 @@ input[type='range']::-webkit-slider-thumb:hover {
 }
 
 /* MapLibre popup override for clean telemetry styling */
+.maplibregl-popup {
+  z-index: 12 !important;
+}
+
 .maplibregl-popup-content {
   padding: 0 !important;
   border-radius: 12px !important;
