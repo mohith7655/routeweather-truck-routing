@@ -14,14 +14,18 @@ export interface ColorStop {
   a: number; // 0..255
 }
 
-// Smooth, perceptual color ramps with calm regions kept translucent so roads stay sharp
+// Band-faithful risk color stops: every pixel inside [1.0, 2.0) stays unmistakably Moderate amber,
+// [2.0, 3.0) stays High orange, [3.0, 4.0) stays Severe crimson, and 4.0 is No Travel violet.
 const RISK_STOPS: ColorStop[] = [
-  { t: 0.0, r: 16, g: 185, b: 129, a: 42 },   // Low (soft emerald wash)
-  { t: 0.85, r: 52, g: 211, b: 153, a: 62 },
-  { t: 1.0, r: 234, g: 179, b: 8, a: 120 },   // Moderate (amber)
-  { t: 2.0, r: 249, g: 115, b: 22, a: 165 },  // High (orange)
-  { t: 3.0, r: 220, g: 38, b: 38, a: 196 },   // Severe (crimson)
-  { t: 4.0, r: 124, g: 58, b: 237, a: 220 },  // No Travel (electric violet)
+  { t: 0.0, r: 16, g: 185, b: 129, a: 36 },   // Low (soft emerald wash)
+  { t: 0.94, r: 34, g: 197, b: 144, a: 58 },  // Upper Low
+  { t: 1.0, r: 234, g: 179, b: 8, a: 125 },   // Moderate start (amber)
+  { t: 1.94, r: 245, g: 158, b: 11, a: 142 }, // Upper Moderate (deep amber, still yellow-amber)
+  { t: 2.0, r: 249, g: 115, b: 22, a: 168 },  // High start (orange)
+  { t: 2.94, r: 234, g: 88, b: 12, a: 182 },  // Upper High
+  { t: 3.0, r: 220, g: 38, b: 38, a: 198 },   // Severe start (crimson)
+  { t: 3.94, r: 185, g: 28, b: 28, a: 210 },  // Upper Severe
+  { t: 4.0, r: 124, g: 58, b: 237, a: 226 },  // No Travel (electric violet)
 ];
 
 const WIND_STOPS: ColorStop[] = [
@@ -121,7 +125,7 @@ export class CorridorHeatmapRenderer {
     grid: CorridorGridSpec,
     matrix: HeatmapMatrixResponse,
     routes: RouteSummary[],
-    maxDim = 320,
+    maxDim = 420,
   ) {
     this.rows = grid.rows;
     this.cols = grid.cols;
@@ -279,7 +283,7 @@ export class CorridorHeatmapRenderer {
     return mask;
   }
 
-  private sampleBilinear(
+  private sampleSmooth(
     data: Float32Array,
     r0: number,
     r1: number,
@@ -293,9 +297,13 @@ export class CorridorHeatmapRenderer {
   ): number {
     const fc = this.frameCount;
     const cols = this.cols;
+    const maxR = this.rows - 1;
+    const maxC = cols - 1;
 
     const sampleCell = (r: number, c: number): number => {
-      const idx = (r * cols + c) * fc;
+      const rr = r < 0 ? 0 : r > maxR ? maxR : r;
+      const cc = c < 0 ? 0 : c > maxC ? maxC : c;
+      const idx = (rr * cols + cc) * fc;
       const v0 = data[idx + h0];
       if (Number.isNaN(v0)) return Number.NaN;
       if (tf === 0 || h0 === h1) return v0;
@@ -304,17 +312,71 @@ export class CorridorHeatmapRenderer {
       return v0 + (v1 - v0) * tf;
     };
 
+    // Fast 2x2 neighborhood first; use monotonic cubic Catmull-Rom when interior 4x4 is valid
     const v00 = sampleCell(r0, c0);
     const v01 = sampleCell(r0, c1);
     const v10 = sampleCell(r1, c0);
     const v11 = sampleCell(r1, c1);
 
+    // Smoothstep easing removes diamond crease artifacts along coarse grid lines
+    const sdr = dr * dr * (3 - 2 * dr);
+    const sdc = dc * dc * (3 - 2 * dc);
+
+    if (
+      !Number.isNaN(v00) &&
+      !Number.isNaN(v01) &&
+      !Number.isNaN(v10) &&
+      !Number.isNaN(v11)
+    ) {
+      const localMin = Math.min(v00, v01, v10, v11);
+      const localMax = Math.max(v00, v01, v10, v11);
+
+      // Bicubic Catmull-Rom along rows/cols, strictly clamped to [localMin, localMax]
+      // so the heatmap stays radar-smooth while NEVER overshooting nearby forecasts
+      const catmull = (p0: number, p1: number, p2: number, p3: number, t: number): number => {
+        const a0 = Number.isNaN(p0) ? p1 : p0;
+        const a3 = Number.isNaN(p3) ? p2 : p3;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        return (
+          0.5 *
+          (2 * p1 +
+            (-a0 + p2) * t +
+            (2 * a0 - 5 * p1 + 4 * p2 - a3) * t2 +
+            (-a0 + 3 * p1 - 3 * p2 + a3) * t3)
+        );
+      };
+
+      const rowVal = (r: number, mid1: number, mid2: number): number =>
+        catmull(sampleCell(r, c0 - 1), mid1, mid2, sampleCell(r, c1 + 1), dc);
+
+      const q1 = rowVal(r0, v00, v01);
+      const q2 = rowVal(r1, v10, v11);
+      const rm1 = sampleCell(r0 - 1, c0);
+      const rm2 = sampleCell(r0 - 1, c1);
+      const rp1 = sampleCell(r1 + 1, c0);
+      const rp2 = sampleCell(r1 + 1, c1);
+
+      const q0 =
+        !Number.isNaN(rm1) && !Number.isNaN(rm2)
+          ? rowVal(r0 - 1, rm1, rm2)
+          : q1;
+      const q3 =
+        !Number.isNaN(rp1) && !Number.isNaN(rp2)
+          ? rowVal(r1 + 1, rp1, rp2)
+          : q2;
+
+      const val = catmull(q0, q1, q2, q3, dr);
+      return val < localMin ? localMin : val > localMax ? localMax : val;
+    }
+
+    // Fallback weighted smoothstep blend at corridor edges where some neighbors are out-of-corridor
     let sum = 0;
     let wSum = 0;
-    const w00 = (1 - dr) * (1 - dc);
-    const w01 = (1 - dr) * dc;
-    const w10 = dr * (1 - dc);
-    const w11 = dr * dc;
+    const w00 = (1 - sdr) * (1 - sdc);
+    const w01 = (1 - sdr) * sdc;
+    const w10 = sdr * (1 - sdc);
+    const w11 = sdr * sdc;
 
     if (!Number.isNaN(v00)) {
       sum += v00 * w00;
@@ -379,22 +441,22 @@ export class CorridorHeatmapRenderer {
         let rgba: [number, number, number, number] | null = null;
 
         if (mode === 'risk') {
-          const wind = this.sampleBilinear(this.windData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
-          const rain = this.sampleBilinear(this.rainData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
-          const snow = this.sampleBilinear(this.snowData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
+          const wind = this.sampleSmooth(this.windData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
+          const rain = this.sampleSmooth(this.rainData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
+          const snow = this.sampleSmooth(this.snowData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
           if (Number.isNaN(wind) || Number.isNaN(rain) || Number.isNaN(snow)) continue;
           const score = continuousRiskScore(wind, rain, snow, loadLb);
           rgba = sampleRamp(score, RISK_STOPS);
         } else if (mode === 'wind') {
-          const wind = this.sampleBilinear(this.windData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
+          const wind = this.sampleSmooth(this.windData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
           if (Number.isNaN(wind)) continue;
           rgba = sampleRamp(wind, WIND_STOPS);
         } else if (mode === 'rain') {
-          const rain = this.sampleBilinear(this.rainData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
+          const rain = this.sampleSmooth(this.rainData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
           if (Number.isNaN(rain) || rain < 0.01) continue;
           rgba = sampleRamp(rain, RAIN_STOPS);
         } else {
-          const snow = this.sampleBilinear(this.snowData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
+          const snow = this.sampleSmooth(this.snowData, r0, r1, c0, c1, dr, dc, h0, h1, tf);
           if (Number.isNaN(snow) || snow < 0.02) continue;
           rgba = sampleRamp(snow, SNOW_STOPS);
         }

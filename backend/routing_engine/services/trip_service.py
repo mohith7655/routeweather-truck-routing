@@ -155,14 +155,42 @@ def analyze_trip(
                 ),
             }
         )
+    if any(r.crosses_border for r in routes):
+        advisories.append(
+            {
+                "severity": "warning",
+                "code": "border_crossing",
+                "message": (
+                    "One or more routes cross an international border (e.g., Canada/Mexico). "
+                    "Commercial customs documentation and cross-border permits are required."
+                ),
+            }
+        )
+    if not provider_meta.truck_profile:
+        advisories.append(
+            {
+                "severity": "info",
+                "code": "non_truck_profile",
+                "message": (
+                    "Long-haul fallback: using OSRM highway routing with a 65 mph truck speed cap "
+                    "(native bridge height/weight truck restrictions apply up to 900 mi via Valhalla, "
+                    "or coast-to-coast when a TomTom/ORS API key is configured)."
+                ),
+            }
+        )
     if len(routes) < TARGET_ROUTE_COUNT:
-        noun = "only 1 distinct route" if len(routes) == 1 else f"only {len(routes)} distinct routes"
+        route_noun = "truck route" if provider_meta.truck_profile else "highway route"
+        noun = (
+            f"only 1 distinct {route_noun}"
+            if len(routes) == 1
+            else f"only {len(routes)} distinct {route_noun}s"
+        )
         advisories.append(
             {
                 "severity": "info",
                 "code": "fewer_routes",
                 "message": (
-                    f"Found {noun} for this corridor; other candidates overlapped >78% "
+                    f"Found {noun} for this corridor; other candidates overlapped >86% "
                     "or required excessive detours."
                 ),
             }
@@ -183,6 +211,8 @@ def analyze_trip(
                 "rank": display_rank,
                 "name": f"Route {display_rank}",
                 "summary": route.summary,
+                "crosses_border": route.crosses_border,
+                "truck_profile": route.truck_profile,
                 "recommended": orig_idx == ranking.recommended_index,
                 "least_risky": orig_idx == ranking.least_risky_index,
                 "reason": ranking.reasons_by_index.get(orig_idx, ""),

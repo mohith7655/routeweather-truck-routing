@@ -1,7 +1,8 @@
-"""Resilient HTTP client helpers with timeouts, connection pooling, and rate-limit mapping."""
+"""Thread-safe HTTP client helpers with per-thread connection pools, timeouts, and retries."""
 
 from __future__ import annotations
 
+import threading
 import time
 from typing import Any
 
@@ -9,9 +10,18 @@ import requests
 
 from .errors import ProviderError, RateLimitError
 
-USER_AGENT = "WeatherTruckRouting/1.0 (+https://github.com/weather-truck-routing)"
-_SESSION = requests.Session()
-_SESSION.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
+USER_AGENT = "SpotterWeatherRouting/1.0 (+https://github.com/mohith7655/routeweather-truck-routing)"
+_THREAD_LOCAL = threading.local()
+
+
+def _get_session() -> requests.Session:
+    """Return a thread-local requests.Session so multi-threaded Gunicorn bursts stay safe."""
+    sess = getattr(_THREAD_LOCAL, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        sess.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
+        _THREAD_LOCAL.session = sess
+    return sess
 
 
 def _parse_retry_after(response: requests.Response, default: int = 60) -> int:
@@ -34,10 +44,11 @@ def request_json(
 ) -> Any:
     """Execute an HTTP request returning JSON with clean transient retry & error mapping."""
     last_exc: Exception | None = None
+    session = _get_session()
 
     for attempt in range(retries + 1):
         try:
-            resp = _SESSION.request(
+            resp = session.request(
                 method=method,
                 url=url,
                 params=params,
@@ -48,7 +59,7 @@ def request_json(
         except requests.Timeout as exc:
             last_exc = exc
             if attempt < retries:
-                time.sleep(0.4 * (attempt + 1))
+                time.sleep(0.35 * (attempt + 1))
                 continue
             raise ProviderError(
                 f"{service_name} timed out while responding. Please try again.",
@@ -58,7 +69,7 @@ def request_json(
         except requests.RequestException as exc:
             last_exc = exc
             if attempt < retries:
-                time.sleep(0.4 * (attempt + 1))
+                time.sleep(0.35 * (attempt + 1))
                 continue
             raise ProviderError(
                 f"Could not connect to {service_name}. Please check network connectivity.",
@@ -74,14 +85,20 @@ def request_json(
             raise RateLimitError(service_name, retry_after=retry_after)
 
         if resp.status_code in (502, 503, 504) and attempt < retries:
-            time.sleep(0.5 * (attempt + 1))
+            time.sleep(0.45 * (attempt + 1))
             continue
 
         if not resp.ok:
             detail = ""
             try:
                 body = resp.json()
-                detail = body.get("reason") or body.get("message") or body.get("error", "")
+                detail = (
+                    body.get("reason")
+                    or body.get("error")
+                    or body.get("message")
+                    or body.get("status")
+                    or ""
+                )
                 if isinstance(detail, dict):
                     detail = detail.get("message", "")
             except ValueError:

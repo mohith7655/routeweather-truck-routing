@@ -119,18 +119,21 @@ export function classifyCombinedRisk(
 }
 
 /**
- * Continuous [0..4] risk score mirroring exact PDF thresholds + load weight rules,
- * used by the 60 FPS heatmap canvas so gradients transition smoothly across fronts
- * while hitting exact color stops right at every assignment threshold.
+ * Continuous [0..4] risk score strictly faithful to every PDF threshold and load rule:
+ *   [0.00, 1.00) -> Low
+ *   [1.00, 2.00) -> Moderate
+ *   [2.00, 3.00) -> High
+ *   [3.00, 4.00) -> Severe
+ *   4.00         -> No Travel
+ *
+ * Notice how heavy-load jumps happen RIGHT at the exact threshold (35 mph or 45 mph),
+ * never prematurely bleeding into the next risk tier below the threshold:
+ *   - >40,000 lb: 25–34.99 mph stays strictly in [1.0, 2.0) (Moderate), jumping to [3.0, 4.0) (Severe) at 35 mph.
+ *   - 30,001–40,000 lb: 35–44.99 mph stays strictly in [2.0, 3.0) (High), jumping to 4.0 (No Travel) at 45 mph.
  */
-function piecewiseScore(val: number, breaks: [number, number, number, number]): number {
-  const [b1, b2, b3, b4] = breaks;
-  if (val <= 0) return 0;
-  if (val < b1) return val / b1; // 0..1 (Low -> Moderate edge)
-  if (val < b2) return 1 + (val - b1) / (b2 - b1); // 1..2 (Moderate -> High edge)
-  if (val < b3) return 2 + (val - b2) / (b3 - b2); // 2..3 (High -> Severe edge)
-  if (val < b4) return 3 + (val - b3) / (b4 - b3); // 3..4 (Severe -> No Travel edge)
-  return 4;
+function bandFraction(val: number, low: number, high: number): number {
+  if (high <= low) return 0;
+  return Math.max(0, Math.min(0.99, ((val - low) / (high - low)) * 0.99));
 }
 
 export function continuousRiskScore(
@@ -139,29 +142,51 @@ export function continuousRiskScore(
   snowInHr: number,
   loadLb: number,
 ): number {
-  // Base continuous wind score aligned to [25, 35, 45, 55]
-  let windScore = piecewiseScore(windMph, [25, 35, 45, 55]);
-  // Apply load-weight wind escalations smoothly while guaranteeing exact cutoff behavior
-  if (loadLb > 40_000) {
-    // 35 mph -> Severe (3.0), 45 mph -> No Travel (4.0)
-    if (windMph >= 45) {
-      windScore = 4.0;
-    } else if (windMph >= 35) {
-      windScore = 3.0 + (windMph - 35) / 10;
-    } else if (windMph >= 25) {
-      windScore = 1.0 + ((windMph - 25) / 10) * 2.0;
-    }
-  } else if (loadLb > 30_000) {
-    // 45 mph -> No Travel (4.0)
-    if (windMph >= 45) {
-      windScore = 4.0;
-    } else if (windMph >= 35) {
-      windScore = 2.0 + ((windMph - 35) / 10) * 2.0;
-    }
+  // 1. Wind + Load Weight rules (strict per-band mapping)
+  let windScore: number;
+  if (windMph >= 55) {
+    windScore = 4.0;
+  } else if (windMph >= 45) {
+    windScore = loadLb > 30_000 ? 4.0 : 3.0 + bandFraction(windMph, 45, 55);
+  } else if (windMph >= 35) {
+    windScore =
+      loadLb > 40_000
+        ? 3.0 + bandFraction(windMph, 35, 45)
+        : 2.0 + bandFraction(windMph, 35, 45);
+  } else if (windMph >= 25) {
+    windScore = 1.0 + bandFraction(windMph, 25, 35);
+  } else {
+    windScore = bandFraction(windMph, 0, 25);
   }
 
-  const rainScore = piecewiseScore(rainInHr, [0.1, 0.25, 0.5, 1.0]);
-  const snowScore = piecewiseScore(snowInHr, [0.5, 1.0, 2.0, 3.0]);
+  // 2. Rain thresholds: <0.10 Low, [0.10,0.25) Mod, [0.25,0.50) High, [0.50,1.00] Severe, >1.00 No Travel
+  let rainScore: number;
+  if (rainInHr > 1.0) {
+    rainScore = 4.0;
+  } else if (rainInHr >= 0.5) {
+    rainScore = 3.0 + bandFraction(rainInHr, 0.5, 1.0);
+  } else if (rainInHr >= 0.25) {
+    rainScore = 2.0 + bandFraction(rainInHr, 0.25, 0.5);
+  } else if (rainInHr >= 0.1) {
+    rainScore = 1.0 + bandFraction(rainInHr, 0.1, 0.25);
+  } else {
+    rainScore = bandFraction(rainInHr, 0, 0.1);
+  }
+
+  // 3. Snow thresholds: <0.5 Low, [0.5,1.0) Mod, [1.0,2.0) High, [2.0,3.0] Severe, >3.0 No Travel
+  let snowScore: number;
+  if (snowInHr > 3.0) {
+    snowScore = 4.0;
+  } else if (snowInHr >= 2.0) {
+    snowScore = 3.0 + bandFraction(snowInHr, 2.0, 3.0);
+  } else if (snowInHr >= 1.0) {
+    snowScore = 2.0 + bandFraction(snowInHr, 1.0, 2.0);
+  } else if (snowInHr >= 0.5) {
+    snowScore = 1.0 + bandFraction(snowInHr, 0.5, 1.0);
+  } else {
+    snowScore = bandFraction(snowInHr, 0, 0.5);
+  }
+
   return Math.max(windScore, rainScore, snowScore);
 }
 

@@ -160,7 +160,7 @@ def rank_routes(scores: list[RouteScore]) -> RankingResult:
         label = (
             "Only route found (contains No Travel conditions — delay departure)"
             if best_score.has_no_travel
-            else "Only distinct truck route available for this corridor."
+            else "Only distinct route available for this corridor."
         )
         return RankingResult(
             ordered_indices=ordered,

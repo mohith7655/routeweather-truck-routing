@@ -1,4 +1,4 @@
-"""Route checkpoint sampling, Voronoi segment ownership, and timezone-aware ETA modeling."""
+"""Route checkpoint sampling, Voronoi segment ownership, and timezone/border helpers."""
 
 from __future__ import annotations
 
@@ -12,16 +12,73 @@ from tzfpy import get_tz
 from .geometry import interpolate_at_mile, simplify_polyline, slice_polyline
 from .models import Checkpoint, RouteOption
 
+CONTIGUOUS_US_TZ_TOKENS = {
+    "New_York",
+    "Detroit",
+    "Indiana",
+    "Kentucky",
+    "Chicago",
+    "Menominee",
+    "North_Dakota",
+    "Denver",
+    "Boise",
+    "Phoenix",
+    "Los_Angeles",
+}
+
+ALASKA_HAWAII_TZ_TOKENS = {
+    "Anchorage",
+    "Juneau",
+    "Sitka",
+    "Metlakatla",
+    "Yakutat",
+    "Nome",
+    "Adak",
+    "Honolulu",
+}
+
+
+def timezone_name_at(lat: float, lon: float) -> str:
+    """Raw IANA timezone name from offline tzfpy polygons."""
+    return get_tz(lon, lat) or "UTC"
+
 
 def timezone_for_coord(lat: float, lon: float) -> ZoneInfo:
     """Resolve the IANA timezone at (lat, lon), safely defaulting to UTC over open ocean."""
-    tz_name = get_tz(lon, lat)
-    if not tz_name:
-        return ZoneInfo("UTC")
+    tz_name = timezone_name_at(lat, lon)
     try:
         return ZoneInfo(tz_name)
     except Exception:
         return ZoneInfo("UTC")
+
+
+def is_contiguous_us(lat: float, lon: float) -> bool:
+    """True when (lat, lon) falls inside one of the 48 contiguous US states or DC."""
+    tz_name = timezone_name_at(lat, lon)
+    parts = tz_name.split("/")
+    return len(parts) >= 2 and parts[0] == "America" and not CONTIGUOUS_US_TZ_TOKENS.isdisjoint(parts[1:])
+
+
+def is_us_coord(lat: float, lon: float) -> bool:
+    """True when (lat, lon) falls in any US state (contiguous 48, Alaska, or Hawaii)."""
+    tz_name = timezone_name_at(lat, lon)
+    if tz_name == "Pacific/Honolulu":
+        return True
+    parts = tz_name.split("/")
+    if len(parts) < 2 or parts[0] != "America":
+        return False
+    return not (CONTIGUOUS_US_TZ_TOKENS | ALASKA_HAWAII_TZ_TOKENS).isdisjoint(parts[1:])
+
+
+def is_outside_us_land(lat: float, lon: float) -> bool:
+    """
+    True when (lat, lon) is on foreign land (e.g., Canada, Mexico, Europe).
+    Open-water / Etc zones along bridges or bays are not counted as foreign land.
+    """
+    tz_name = timezone_name_at(lat, lon)
+    if tz_name.startswith("Etc/") or tz_name == "UTC":
+        return False
+    return not is_us_coord(lat, lon)
 
 
 def local_departure_to_utc(origin_lat: float, origin_lon: float, departure: datetime) -> tuple[datetime, str]:
@@ -71,7 +128,6 @@ def sample_checkpoints(
             )
         ]
 
-    # Build milestone markers: 0, interval, 2*interval, ..., total
     num_full_steps = floor(total / interval_miles)
     milestones = [float(step * interval_miles) for step in range(num_full_steps + 1)]
     if total - milestones[-1] > 0.05:
@@ -79,11 +135,8 @@ def sample_checkpoints(
     else:
         milestones[-1] = total
 
-    # Voronoi midpoint boundaries between adjacent checkpoints
     borders = [0.0, *((a + b) / 2.0 for a, b in pairwise(milestones)), total]
     dep_utc = departure_utc.astimezone(UTC)
-
-    # Slightly stronger simplification on very long routes keeps payloads crisp
     epsilon = 0.0006 if total < 600 else 0.0012
 
     checkpoints: list[Checkpoint] = []
@@ -95,7 +148,6 @@ def sample_checkpoints(
         tz = timezone_for_coord(lat, lon)
         eta_local = eta_utc.astimezone(tz)
 
-        # Simplify each half separately around `mile` so the checkpoint lies on the rendered line
         left_half = simplify_polyline(slice_polyline(route, seg_start, mile), epsilon)
         right_half = simplify_polyline(slice_polyline(route, mile, seg_end), epsilon)
         combined = left_half + right_half[1:] if len(right_half) > 1 else left_half

@@ -212,6 +212,16 @@ export function App() {
   const handleSwap = () => {
     setOrigin(destination);
     setDestination(origin);
+    if (destination?.timezone) {
+      setDeparture(defaultDepartureInputValue(destination.timezone));
+    }
+  };
+
+  const handleOriginChange = (place: PlaceSuggestion | null) => {
+    setOrigin(place);
+    if (place?.timezone) {
+      setDeparture(defaultDepartureInputValue(place.timezone));
+    }
   };
 
   const handleSelectRoute = useCallback((routeId: string) => {
@@ -265,9 +275,9 @@ export function App() {
             departure={departure}
             loadLb={loadLb}
             intervalMiles={intervalMiles}
-            originTimezone={trip?.origin_timezone ?? null}
+            originTimezone={origin?.timezone ?? trip?.origin_timezone ?? null}
             loading={tripLoading}
-            onOriginChange={setOrigin}
+            onOriginChange={handleOriginChange}
             onDestinationChange={setDestination}
             onSwap={handleSwap}
             onDepartureChange={setDeparture}

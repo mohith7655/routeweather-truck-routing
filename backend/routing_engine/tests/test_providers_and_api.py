@@ -61,9 +61,11 @@ def test_fetch_distinct_routes_synthesizes_via_corridors_when_needed():
     r_north = _fake_route([(39.74, -104.99), (42.3, -100.0), (41.26, -95.93)], "US-20 E", 31000.0)
     r_south = _fake_route([(39.74, -104.99), (38.3, -100.0), (41.26, -95.93)], "I-70 E", 32000.0)
 
-    def fake_dispatch(provider, waypoints, load_lb, *, alternatives):
-        if len(waypoints) == 2:
+    def fake_dispatch(provider, waypoints, load_lb, *, alternatives, domestic_us=False, exclude_locations=None):
+        if len(waypoints) == 2 and not exclude_locations:
             return [r_direct]
+        if exclude_locations:
+            return [r_north] if len(exclude_locations) <= 3 else [r_south]
         via = waypoints[1]
         return [r_north if via.lat > 40.5 else r_south]
 
@@ -75,27 +77,80 @@ def test_fetch_distinct_routes_synthesizes_via_corridors_when_needed():
         )
     assert len(routes) == 3
     assert {r.summary for r in routes} == {"I-80 E", "US-20 E", "I-70 E"}
-    assert meta.id == "osrm"
+    assert meta.id == "valhalla"
+    assert meta.truck_profile is True
 
 
-def test_geocoding_falls_back_to_nominatim_and_caches():
-    nominatim_resp = [
-        {
-            "lat": "39.7392",
-            "lon": "-104.9903",
-            "name": "Denver",
-            "display_name": "Denver, Colorado, United States",
-            "address": {"city": "Denver", "state": "Colorado"},
-        }
-    ]
+def test_ocean_snapped_intercontinental_route_rejected():
+    from routing_engine.providers.errors import NoRouteFoundError
+
+    # Simulate an upstream router snapping Dallas -> London onto Lisbon -> London
+    bogus_europe = _fake_route([(38.7223, -9.1393), (48.8566, 2.3522), (51.5072, -0.1276)], "A1", 72000.0)
+    with patch("routing_engine.providers.routing._dispatch_query", return_value=[bogus_europe]):
+        with pytest.raises(NoRouteFoundError):
+            fetch_distinct_routes(
+                Coordinate(32.7767, -96.7970),  # Dallas, TX
+                Coordinate(51.5072, -0.1276),   # London, UK
+                load_lb=30_000.0,
+            )
+
+
+def test_domestic_us_route_preferred_over_canada_shortcut():
+    # Detroit -> Buffalo: Canada shortcut passes London, ON; US route hugs I-90 south of Lake Erie
+    r_canada = _fake_route([(42.3314, -83.0458), (42.9849, -81.2453), (42.8864, -78.8784)], "ON-401", 15000.0)
+    r_us = _fake_route(
+        [
+            (42.3314, -83.0458),
+            (42.2000, -83.2500),  # Southgate / Taylor, MI (I-75)
+            (41.6528, -83.5379),  # Toledo, OH
+            (41.4993, -81.6944),  # Cleveland, OH
+            (42.1292, -80.0851),  # Erie, PA
+            (42.5500, -79.1000),  # Fredonia / Dunkirk, NY (I-90)
+            (42.8864, -78.8784),  # Buffalo, NY
+        ],
+        "I-90 E",
+        20000.0,
+    )
+
+    def fake_dispatch(provider, waypoints, load_lb, *, alternatives, domestic_us=False, exclude_locations=None):
+        if len(waypoints) == 2 and not exclude_locations:
+            return [r_canada, r_us]
+        return []
+
+    with patch("routing_engine.providers.routing._dispatch_query", side_effect=fake_dispatch):
+        routes, _ = fetch_distinct_routes(
+            Coordinate(42.3314, -83.0458),
+            Coordinate(42.8864, -78.8784),
+            load_lb=40_000.0,
+        )
+    assert len(routes) == 1
+    assert routes[0].summary == "I-90 E"
+    assert routes[0].crosses_border is False
+
+
+def test_geocoding_falls_back_to_open_meteo_and_includes_timezone():
+    om_resp = {
+        "results": [
+            {
+                "name": "Denver",
+                "latitude": 39.7392,
+                "longitude": -104.9903,
+                "country_code": "US",
+                "country": "United States",
+                "admin1": "Colorado",
+                "timezone": "America/Denver",
+            }
+        ]
+    }
     with (
         patch("routing_engine.providers.geocoding._search_photon", side_effect=ProviderError("down")),
-        patch("routing_engine.providers.geocoding.request_json", return_value=nominatim_resp) as mock_req,
+        patch("routing_engine.providers.geocoding.request_json", return_value=om_resp) as mock_req,
     ):
         first = search_places("Denver")
         second = search_places("denver")
     assert len(first) == 1
     assert first[0]["label"] == "Denver, CO"
+    assert first[0]["timezone"] == "America/Denver"
     assert second == first
     assert mock_req.call_count == 1  # served from cache on second call
 

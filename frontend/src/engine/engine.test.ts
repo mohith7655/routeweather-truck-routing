@@ -53,12 +53,26 @@ describe('Risk & Load Classification Rules', () => {
     expect(classifyCombinedRisk(10, 1.2, 0, 5_000)).toBe('no_travel');
   });
 
-  it('computes continuous heatmap risk scores reflecting load rules', () => {
+  it('computes continuous heatmap risk scores strictly matching PDF load thresholds', () => {
     expect(continuousRiskScore(0, 0, 0, 20_000)).toBe(0);
     expect(continuousRiskScore(35, 0, 0, 25_000)).toBeCloseTo(2.0, 3);
     expect(continuousRiskScore(35, 0, 0, 45_000)).toBeCloseTo(3.0, 3);
     expect(continuousRiskScore(45, 0, 0, 35_000)).toBeCloseTo(4.0, 3);
     expect(continuousRiskScore(10, 1.5, 0, 0)).toBe(4.0);
+
+    // Regression: >40,000 lb with 30-34.9 mph wind MUST stay strictly Moderate (< 2.0), never High
+    expect(continuousRiskScore(30, 0, 0, 45_000)).toBeGreaterThanOrEqual(1.0);
+    expect(continuousRiskScore(30, 0, 0, 45_000)).toBeLessThan(2.0);
+    expect(continuousRiskScore(34.9, 0, 0, 45_000)).toBeLessThan(2.0);
+    expect(continuousRiskScore(35.0, 0, 0, 45_000)).toBeGreaterThanOrEqual(3.0);
+    expect(continuousRiskScore(44.9, 0, 0, 45_000)).toBeLessThan(4.0);
+    expect(continuousRiskScore(45.0, 0, 0, 45_000)).toBe(4.0);
+
+    // Regression: 30,001-40,000 lb with 40-44.9 mph wind MUST stay strictly High (< 3.0), never Severe
+    expect(continuousRiskScore(40, 0, 0, 35_000)).toBeGreaterThanOrEqual(2.0);
+    expect(continuousRiskScore(40, 0, 0, 35_000)).toBeLessThan(3.0);
+    expect(continuousRiskScore(44.9, 0, 0, 35_000)).toBeLessThan(3.0);
+    expect(continuousRiskScore(45.0, 0, 0, 35_000)).toBe(4.0);
   });
 
   it('describes active load tiers clearly', () => {

@@ -486,7 +486,13 @@ export function CorridorMap({
 
     mapRef.current = map;
 
+    const resizeObserver = new ResizeObserver(() => {
+      map.resize();
+    });
+    resizeObserver.observe(containerRef.current);
+
     return () => {
+      resizeObserver.disconnect();
       popupRef.current?.remove();
       routeMarkersRef.current.forEach((m) => m.remove());
       routeMarkersRef.current = [];
@@ -605,7 +611,7 @@ export function CorridorMap({
         trip.corridor_grid,
         heatmapData,
         trip.routes,
-        320,
+        420,
       );
       renderer.drawFrame(forecastHour, heatmapMode, trip.load_lb);
       rendererRef.current = renderer;

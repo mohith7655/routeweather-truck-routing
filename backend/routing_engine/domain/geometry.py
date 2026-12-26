@@ -1,16 +1,45 @@
-"""Geodesic geometry, polyline interpolation, overlap deduplication, and corridor gridding."""
+"""Geodesic geometry, polyline6 decoding, interpolation, deduplication, and corridor gridding."""
 
 from __future__ import annotations
 
 from bisect import bisect_right
-from math import asin, cos, degrees, floor, ceil, radians, sin, sqrt
+from math import asin, ceil, cos, radians, sin, sqrt
 
 from .models import Coordinate, RouteOption
 
 EARTH_RADIUS_MILES = 3958.7613
 DEFAULT_TRUCK_MAX_SPEED_MPH = 65.0
-CORRIDOR_GRID_MAX_POINTS = 180
-CORRIDOR_GRID_SPACINGS = (0.08, 0.12, 0.16, 0.22, 0.30, 0.40, 0.55, 0.75, 1.0, 1.5, 2.0, 3.0)
+CORRIDOR_GRID_MAX_POINTS = 240
+CORRIDOR_GRID_SPACINGS = (0.06, 0.09, 0.12, 0.16, 0.22, 0.30, 0.40, 0.55, 0.75, 1.0, 1.5, 2.0)
+
+
+def decode_polyline6(encoded: str, precision: float = 1e6) -> list[tuple[float, float]]:
+    """Decode a Valhalla precision-6 (or Google precision-5) encoded polyline into (lat, lon)."""
+    coords: list[tuple[float, float]] = []
+    index = 0
+    lat = 0
+    lon = 0
+    length = len(encoded)
+
+    while index < length:
+        for is_lon in (False, True):
+            result = 0
+            shift = 0
+            while index < length:
+                b = ord(encoded[index]) - 63
+                index += 1
+                result |= (b & 0x1F) << shift
+                shift += 5
+                if b < 0x20:
+                    break
+            delta = ~(result >> 1) if (result & 1) else (result >> 1)
+            if is_lon:
+                lon += delta
+            else:
+                lat += delta
+        coords.append((lat / precision, lon / precision))
+
+    return coords
 
 
 def haversine_miles(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -30,11 +59,6 @@ def build_cumulative_profile(
 ) -> tuple[list[float], list[float]]:
     """
     Build cumulative miles and cumulative driving seconds for every vertex.
-
-    If `segment_durations` is provided (len == len(coordinates) - 1), uses exact
-    per-segment durations from the routing API; otherwise distributes `raw_total_seconds`
-    proportionally by geodesic segment distance. Optionally applies a commercial truck
-    speed cap (e.g. 65 mph) when routing came from a non-HGV engine.
     """
     if not coordinates:
         return [], []
@@ -185,9 +209,6 @@ def route_overlap_ratio(
 ) -> float:
     """
     Fraction of sampled points on `route_a` that lie within `corridor_miles` of `route_b`.
-
-    Adaptive corridor width scales modestly with trip length (minimum 1.5 mi, up to 12 mi
-    on cross-country hauls) so near-identical interstates are detected accurately.
     """
     pts_a = sample_route_points(route_a, samples)
     pts_b = sample_route_points(route_b, samples * 2)
@@ -196,9 +217,8 @@ def route_overlap_ratio(
 
     if corridor_miles is None:
         base_len = min(route_a.total_miles, route_b.total_miles)
-        corridor_miles = max(1.5, min(12.0, base_len * 0.015))
+        corridor_miles = max(1.0, min(10.0, base_len * 0.012))
 
-    # Fast bounding-box pre-filter in degrees (~69 mi per degree latitude)
     deg_tol = (corridor_miles / 50.0) + 0.05
     matched = 0
     for lat_a, lon_a in pts_a:
@@ -212,19 +232,26 @@ def route_overlap_ratio(
     return matched / len(pts_a)
 
 
-def has_backtracking_loop(route: RouteOption, samples: int = 60) -> bool:
-    """Detect routes that double back on themselves (e.g., awkward via-waypoint spurs)."""
-    if route.total_miles < 20.0:
+def has_backtracking_loop(route: RouteOption, samples: int = 64) -> bool:
+    """
+    Detect true out-and-back spur loops (e.g., driving up a dead-end side road and
+    returning along the same road) without rejecting natural coastal bay curves.
+    """
+    if route.total_miles < 15.0:
         return False
     pts = sample_route_points(route, samples)
     step_miles = route.total_miles / (samples - 1)
-    # Two points separated by >= 12% of the route shouldn't pass within 1.2 * step_miles
-    min_gap = max(5, samples // 8)
-    close_threshold = max(1.5, min(8.0, step_miles * 1.1))
+    min_gap = max(4, samples // 10)
+    tight_threshold = max(0.75, min(3.5, step_miles * 0.65))
     for i in range(len(pts)):
         for j in range(i + min_gap, len(pts)):
-            if haversine_miles(pts[i][0], pts[i][1], pts[j][0], pts[j][1]) < close_threshold:
-                return True
+            if haversine_miles(pts[i][0], pts[i][1], pts[j][0], pts[j][1]) < tight_threshold:
+                # Confirm it doubled back tightly along a corridor (at least 2 adjacent close pairs)
+                if i + 1 < j - 1 and (
+                    haversine_miles(pts[i + 1][0], pts[i + 1][1], pts[j - 1][0], pts[j - 1][1])
+                    < tight_threshold * 1.4
+                ):
+                    return True
     return False
 
 
@@ -232,33 +259,27 @@ def perpendicular_via_candidates(
     origin: Coordinate,
     destination: Coordinate,
 ) -> list[Coordinate]:
-    """
-    Generate lateral via-waypoints perpendicular to the origin->destination chord
-    on both sides, used to discover truly distinct alternate highway corridors when
-    the routing API returns fewer than 3 unique routes.
-    """
+    """Generate lateral via-waypoints perpendicular to the origin->destination chord."""
     mid_lat = (origin.lat + destination.lat) / 2.0
     cos_lat = max(0.2, cos(radians(mid_lat)))
 
     dx = (destination.lon - origin.lon) * cos_lat
     dy = destination.lat - origin.lat
     chord_deg = sqrt(dx * dx + dy * dy)
-    if chord_deg < 0.05:
+    if chord_deg < 0.04:
         return []
 
-    # Unit perpendicular vector in scaled lon/lat space
     px = -dy / chord_deg
     py = dx / chord_deg
 
     candidates: list[Coordinate] = []
-    # Try moderate offsets on left/right at midpoint, then wider & shifted offsets
     specs = [
-        (0.50, 0.16),
-        (0.50, -0.16),
-        (0.50, 0.28),
-        (0.50, -0.28),
-        (0.35, 0.20),
-        (0.65, -0.20),
+        (0.50, 0.14),
+        (0.50, -0.14),
+        (0.50, 0.25),
+        (0.50, -0.25),
+        (0.32, 0.18),
+        (0.68, -0.18),
     ]
     for along, lateral in specs:
         base_lat = origin.lat + (destination.lat - origin.lat) * along
@@ -269,20 +290,54 @@ def perpendicular_via_candidates(
     return candidates
 
 
+def route_relative_via_candidates(route: RouteOption) -> list[Coordinate]:
+    """
+    Generate lateral via-waypoints offset perpendicular to the actual primary highway
+    at both tight (narrow islands/peninsulas like Long Island) and wider (parallel
+    valley/mountain highways like CA-128 / CA-29) lateral scales.
+    """
+    total = route.total_miles
+    if total < 10.0:
+        return []
+
+    tight_mi = max(3.5, min(25.0, total * 0.06))
+    wide_mi = max(14.0, min(85.0, total * 0.22))
+    candidates: list[Coordinate] = []
+
+    for frac, offset_mi in ((0.35, tight_mi), (0.45, wide_mi), (0.22, wide_mi)):
+        lat_a, lon_a, _ = interpolate_at_mile(route, max(0.0, total * (frac - 0.06)))
+        lat_b, lon_b, _ = interpolate_at_mile(route, min(total, total * (frac + 0.06)))
+        mid_lat, mid_lon, _ = interpolate_at_mile(route, total * frac)
+
+        cos_lat = max(0.2, cos(radians(mid_lat)))
+        tx = (lon_b - lon_a) * cos_lat
+        ty = lat_b - lat_a
+        norm = sqrt(tx * tx + ty * ty)
+        if norm < 1e-6:
+            continue
+
+        px = -ty / norm
+        py = tx / norm
+        offset_deg = offset_mi / 69.0
+
+        for sign in (1.0, -1.0):
+            v_lat = max(-85.0, min(85.0, mid_lat + sign * py * offset_deg))
+            v_lon = max(-179.9, min(179.9, mid_lon + (sign * px * offset_deg) / cos_lat))
+            candidates.append(Coordinate(round(v_lat, 5), round(v_lon, 5)))
+
+    return candidates
+
+
 def build_corridor_grid(
     routes: list[RouteOption],
     max_points: int = CORRIDOR_GRID_MAX_POINTS,
 ) -> dict:
     """
     Build a regular lat/lon grid masked tightly to the corridor around all routes.
-
-    Returns both the full bounding grid specification (rows, cols, bounds, spacing_deg)
-    and the active corridor cells so the backend only queries weather for relevant cells
-    while the frontend can perform O(1) bilinear interpolation onto an offscreen canvas.
     """
     sampled: list[tuple[float, float]] = []
     for route in routes:
-        step = max(2.0, route.total_miles / 120.0)
+        step = max(2.0, route.total_miles / 140.0)
         count = max(2, int(ceil(route.total_miles / step)) + 1)
         sampled.extend(sample_route_points(route, count))
 
@@ -303,7 +358,6 @@ def build_corridor_grid(
 
     for spacing in CORRIDOR_GRID_SPACINGS:
         route_cells = {(round(lat / spacing), round(lon / spacing)) for lat, lon in sampled}
-        # Expand by 1 ring in all 8 directions so bilinear interpolation has full coverage
         expanded = {
             (r + dr, c + dc)
             for r, c in route_cells
@@ -316,7 +370,6 @@ def build_corridor_grid(
             break
 
     if not chosen_indices:
-        # Fallback for extraordinarily sprawling routes: cover coarsest ring
         spacing = CORRIDOR_GRID_SPACINGS[-1]
         route_cells = {(round(lat / spacing), round(lon / spacing)) for lat, lon in sampled}
         chosen_indices = {

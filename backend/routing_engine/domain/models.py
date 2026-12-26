@@ -68,6 +68,7 @@ class RouteOption:
     cumulative_miles: list[float]
     cumulative_seconds: list[float]
     truck_profile: bool = False  # True if returned natively by HGV/truck router
+    crosses_border: bool = False  # True if route crosses an international border
 
     @property
     def total_miles(self) -> float:

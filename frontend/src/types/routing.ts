@@ -9,6 +9,7 @@ export interface PlaceSuggestion {
   subtitle: string;
   lat: number;
   lon: number;
+  timezone?: string;
 }
 
 export interface WeatherSnapshot {
@@ -59,6 +60,8 @@ export interface RouteSummary {
   rank: number;
   name: string;
   summary: string;
+  crosses_border?: boolean;
+  truck_profile?: boolean;
   recommended: boolean;
   least_risky: boolean;
   reason: string;

@@ -49,6 +49,14 @@ export function RouteCards({ routes, selectedRouteId, onSelectRoute }: RouteCard
                     {route.miles_by_risk.no_travel} mi No Travel
                   </span>
                 )}
+                {route.crosses_border && (
+                  <span
+                    className={styles.noTravelPill}
+                    style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}
+                  >
+                    Border
+                  </span>
+                )}
               </div>
 
               <span className={`${styles.duration} tabular`}>

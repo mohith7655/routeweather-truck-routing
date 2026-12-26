@@ -28,9 +28,15 @@ export function PlaceSearchInput({
   const [activeIdx, setActiveIdx] = useState(-1);
   const [searchError, setSearchError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  // Track when user is actively editing so clearing `value` via typing never wipes the typed keystroke
+  const userTypingRef = useRef(false);
 
   // Keep input text synced when value changes externally (e.g., swap or demo preset)
   useEffect(() => {
+    if (userTypingRef.current) {
+      userTypingRef.current = false;
+      return;
+    }
     setText(value?.label ?? '');
   }, [value]);
 
@@ -130,6 +136,7 @@ export function PlaceSearchInput({
             setText(next);
             setOpen(true);
             if (value && next !== value.label) {
+              userTypingRef.current = true;
               onChange(null);
             }
           }}
