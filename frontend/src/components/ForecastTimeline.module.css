@@ -229,6 +229,38 @@
   color: #93c5fd;
 }
 
+.factorStrip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.factorLabel {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.factorChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.factorDot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+}
+
 .retryBtn {
   border: 1px solid rgba(248, 113, 113, 0.5);
   background: rgba(239, 68, 68, 0.18);

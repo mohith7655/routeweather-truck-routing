@@ -394,6 +394,8 @@ export function App() {
             heatmapLoading={heatmapLoading}
             heatmapReady={Boolean(heatmapData)}
             heatmapError={heatmapError}
+            heatmapData={heatmapData}
+            loadLb={trip.load_lb}
             onHourChange={(h) => {
               setPlaying(false);
               setForecastHour(h);

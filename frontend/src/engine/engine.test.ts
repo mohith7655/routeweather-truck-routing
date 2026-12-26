@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleRamp } from './heatmapRenderer';
+import { computeCorridorPeakAtHour, sampleRamp } from './heatmapRenderer';
 import {
   classifyCombinedRisk,
   classifyLoadWindLevel,
@@ -183,5 +183,33 @@ describe('Heatmap Color Ramp & Truck Progress Interpolation', () => {
     expect(end?.mile).toBe(120);
     expect(end?.status).toBe('arrived');
     expect(end?.activeRisk).toBe('moderate');
+  });
+
+  it('computes corridor peaks across wind, rain, and snow for any fractional hour', () => {
+    const matrix = {
+      departure_utc: '2026-12-26T12:00Z',
+      hours: 2,
+      wind_mph: [
+        [10, 30, 20],
+        [18, 22, 40],
+      ],
+      rain_in_hr: [
+        [0, 0.2, 0],
+        [0.1, 0.3, 0.5],
+      ],
+      snow_in_hr: [
+        [0, 0.4, 0],
+        [0.6, 0.2, 1.2],
+      ],
+    };
+    const atZero = computeCorridorPeakAtHour(matrix, 0);
+    expect(atZero?.windMph).toBeCloseTo(18, 2);
+    expect(atZero?.rainInHr).toBeCloseTo(0.1, 2);
+    expect(atZero?.snowInHr).toBeCloseTo(0.6, 2);
+
+    const atHalf = computeCorridorPeakAtHour(matrix, 0.5);
+    expect(atHalf?.windMph).toBeCloseTo(20, 2); // max(avg(10,30)=20, avg(18,22)=20)
+    expect(atHalf?.rainInHr).toBeCloseTo(0.2, 2); // avg(0.1,0.3)
+    expect(atHalf?.snowInHr).toBeCloseTo(0.4, 2); // avg(0.6,0.2)
   });
 });

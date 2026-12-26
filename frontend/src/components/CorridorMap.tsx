@@ -252,10 +252,23 @@ export function CorridorMap({
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const routeMarkersRef = useRef<maplibregl.Marker[]>([]);
   const rendererRef = useRef<CorridorHeatmapRenderer | null>(null);
+  const hoverTooltipRef = useRef<HTMLDivElement>(null);
 
-  // Keep latest callbacks & trip accessible inside MapLibre click listeners without re-binding
-  const latestRef = useRef({ trip, onSelectRoute, onSelectCheckpoint });
-  latestRef.current = { trip, onSelectRoute, onSelectCheckpoint };
+  // Keep latest callbacks, trip & forecast state accessible inside MapLibre listeners without re-binding
+  const latestRef = useRef({
+    trip,
+    forecastHour,
+    heatmapVisible,
+    onSelectRoute,
+    onSelectCheckpoint,
+  });
+  latestRef.current = {
+    trip,
+    forecastHour,
+    heatmapVisible,
+    onSelectRoute,
+    onSelectCheckpoint,
+  };
 
   // 1. Initialize MapLibre GL map once
   useEffect(() => {
@@ -481,6 +494,66 @@ export function CorridorMap({
         if (altHits.length > 0 && altHits[0].properties) {
           latestRef.current.onSelectRoute(String(altHits[0].properties.routeId));
         }
+      });
+
+      // Live hover readout showing Wind, Rain, Snow & Risk cause at cursor with zero React re-renders
+      map.on('mousemove', (e) => {
+        const el = hoverTooltipRef.current;
+        const renderer = rendererRef.current;
+        const { trip: curTrip, forecastHour: curHour, heatmapVisible: curVis } = latestRef.current;
+        if (!el || !renderer || !curTrip || !curVis) {
+          if (el) el.style.display = 'none';
+          return;
+        }
+        const sample = renderer.sampleAtLngLat(
+          e.lngLat.lng,
+          e.lngLat.lat,
+          curHour,
+          curTrip.load_lb,
+        );
+        if (!sample) {
+          el.style.display = 'none';
+          return;
+        }
+        const meta = RISK_META[sample.level];
+        const wColor = RISK_META[sample.windLevel].color;
+        const rColor = RISK_META[sample.rainLevel].color;
+        const sColor = RISK_META[sample.snowLevel].color;
+        const wLabel = RISK_META[sample.windLevel].shortLabel;
+        const rLabel = RISK_META[sample.rainLevel].shortLabel;
+        const sLabel = RISK_META[sample.snowLevel].shortLabel;
+
+        // Keep tooltip inside viewport edges near right/bottom of map
+        const cw = map.getContainer().clientWidth;
+        const ch = map.getContainer().clientHeight;
+        const tx = e.point.x + 215 > cw ? Math.max(8, e.point.x - 210) : e.point.x + 14;
+        const ty = e.point.y + 115 > ch ? Math.max(8, e.point.y - 108) : e.point.y + 14;
+        el.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px)`;
+        el.style.display = 'block';
+        el.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;padding-bottom:4px;border-bottom:1px solid rgba(148,163,184,0.22);">
+            <span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:#fff;">
+              <span style="width:8px;height:8px;border-radius:50%;background:${meta.color};"></span>
+              ${escapeHtml(meta.label)} Risk
+            </span>
+            <span style="font-size:10px;font-weight:600;color:#cbd5e1;">${escapeHtml(sample.drivers.join(' + '))}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;font-variant-numeric:tabular-nums;">
+            <span style="color:#94a3b8;">Wind</span>
+            <strong style="color:#fff;text-align:right;">${sample.windMph.toFixed(1)} mph</strong>
+            <span style="font-size:10px;font-weight:700;color:${wColor};">${wLabel}</span>
+            <span style="color:#94a3b8;">Rain</span>
+            <strong style="color:#fff;text-align:right;">${sample.rainInHr.toFixed(2)} in/hr</strong>
+            <span style="font-size:10px;font-weight:700;color:${rColor};">${rLabel}</span>
+            <span style="color:#94a3b8;">Snow</span>
+            <strong style="color:#fff;text-align:right;">${sample.snowInHr.toFixed(2)} in/hr</strong>
+            <span style="font-size:10px;font-weight:700;color:${sColor};">${sLabel}</span>
+          </div>
+        `;
+      });
+
+      map.on('mouseleave', () => {
+        if (hoverTooltipRef.current) hoverTooltipRef.current.style.display = 'none';
       });
     });
 
@@ -742,6 +815,7 @@ export function CorridorMap({
   return (
     <div className={styles.mapRoot}>
       <div ref={containerRef} className={styles.mapCanvas} />
+      <div ref={hoverTooltipRef} className={styles.hoverTooltip} aria-hidden="true" />
 
       {!trip && (
         <div className={styles.emptyOverlay}>

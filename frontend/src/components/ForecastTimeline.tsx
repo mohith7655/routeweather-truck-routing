@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   CloudRain,
   CloudSnow,
@@ -10,8 +11,16 @@ import {
   Truck,
   Wind,
 } from 'lucide-react';
-import { RISK_META, RISK_ORDER } from '../engine/riskRules';
-import type { HeatmapLayerMode } from '../types/routing';
+import { computeCorridorPeakAtHour } from '../engine/heatmapRenderer';
+import {
+  RISK_META,
+  RISK_ORDER,
+  classifyLoadWindLevel,
+  classifyRainLevel,
+  classifySnowLevel,
+  classifyWindLevel,
+} from '../engine/riskRules';
+import type { HeatmapLayerMode, HeatmapMatrixResponse } from '../types/routing';
 import { formatForecastMoment } from '../utils/format';
 import styles from './ForecastTimeline.module.css';
 
@@ -28,6 +37,8 @@ interface ForecastTimelineProps {
   heatmapLoading: boolean;
   heatmapReady: boolean;
   heatmapError: string | null;
+  heatmapData: HeatmapMatrixResponse | null;
+  loadLb: number;
   onHourChange: (hour: number) => void;
   onTogglePlay: () => void;
   onCycleSpeed: () => void;
@@ -125,6 +136,8 @@ export function ForecastTimeline({
   heatmapLoading,
   heatmapReady,
   heatmapError,
+  heatmapData,
+  loadLb,
   onHourChange,
   onTogglePlay,
   onCycleSpeed,
@@ -138,6 +151,15 @@ export function ForecastTimeline({
     hourOffset,
     originTimezone,
   );
+  const hourPeak = useMemo(
+    () => computeCorridorPeakAtHour(heatmapData, hourOffset),
+    [heatmapData, hourOffset],
+  );
+  const peakWindSlug = hourPeak
+    ? RISK_ORDER[Math.max(classifyWindLevel(hourPeak.windMph), classifyLoadWindLevel(hourPeak.windMph, loadLb))]
+    : 'low';
+  const peakRainSlug = hourPeak ? RISK_ORDER[classifyRainLevel(hourPeak.rainInHr)] : 'low';
+  const peakSnowSlug = hourPeak ? RISK_ORDER[classifySnowLevel(hourPeak.snowInHr)] : 'low';
 
   return (
     <section className={styles.hud} aria-label="48-hour corridor weather forecast slider">
@@ -155,6 +177,11 @@ export function ForecastTimeline({
                 type="button"
                 role="radio"
                 aria-checked={mode === id}
+                title={
+                  id === 'risk'
+                    ? 'Combined Risk (Wind + Rain + Snow + Load rules)'
+                    : `${label} intensity along corridor`
+                }
                 className={`${styles.modeBtn} ${mode === id ? styles.modeBtnActive : ''}`}
                 onClick={() => onModeChange(id)}
               >
@@ -245,9 +272,41 @@ export function ForecastTimeline({
               </button>
             </span>
           )}
-          {!heatmapLoading && !heatmapError && heatmapReady && (
+          {!heatmapLoading && !heatmapError && heatmapReady && mode === 'risk' && hourPeak && (
+            <div
+              className={`${styles.factorStrip} tabular`}
+              aria-label="Current hour corridor peak wind, rain, and snow"
+            >
+              <span className={styles.factorLabel}>Peak:</span>
+              <span
+                className={styles.factorChip}
+                title="Peak wind across corridor (with load rule applied)"
+              >
+                <span
+                  className={styles.factorDot}
+                  style={{ background: RISK_META[peakWindSlug].color }}
+                />
+                Wind {hourPeak.windMph.toFixed(1)} mph
+              </span>
+              <span className={styles.factorChip} title="Peak rain rate across corridor">
+                <span
+                  className={styles.factorDot}
+                  style={{ background: RISK_META[peakRainSlug].color }}
+                />
+                Rain {hourPeak.rainInHr.toFixed(2)}&quot;
+              </span>
+              <span className={styles.factorChip} title="Peak snow rate across corridor">
+                <span
+                  className={styles.factorDot}
+                  style={{ background: RISK_META[peakSnowSlug].color }}
+                />
+                Snow {hourPeak.snowInHr.toFixed(2)}&quot;
+              </span>
+            </div>
+          )}
+          {!heatmapLoading && !heatmapError && heatmapReady && mode !== 'risk' && (
             <span style={{ color: '#94a3b8' }}>
-              Corridor forecast · 0–48h smooth scrub
+              Corridor forecast · hover map for all 3
             </span>
           )}
         </div>
