@@ -97,105 +97,22 @@
   text-transform: none;
 }
 
-.departureGrid {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-  align-items: center;
-}
-
 .dateInput {
   width: 100%;
-  min-width: 0;
-  height: 36px;
-  padding: 6px 9px;
+  padding: 8px 10px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
   font-size: 13px;
   font-weight: 500;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .dateInput:focus {
   background: #ffffff;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
-}
-
-.timeBox {
-  display: inline-flex;
-  align-items: center;
-  height: 36px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 2px 4px 2px 6px;
-  gap: 2px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
-}
-
-.timeBox:focus-within {
-  background: #ffffff;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
-}
-
-.timePartInput {
-  width: 28px;
-  border: none;
-  background: transparent;
-  text-align: center;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  outline: none;
-  padding: 3px 1px;
-  border-radius: 4px;
-}
-
-.timePartInput:focus {
-  background: #e0f2fe;
-}
-
-.timeColon {
-  font-weight: 700;
-  color: var(--text-muted);
-  user-select: none;
-  padding: 0 1px;
-}
-
-.meridiemGroup {
-  display: inline-flex;
-  margin-left: 4px;
-  background: #e2e8f0;
-  border-radius: 6px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.meridiemBtn {
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 7px;
-  border-radius: 5px;
-  cursor: pointer;
-  line-height: 1;
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.meridiemBtn:hover {
-  color: var(--text-primary);
-}
-
-.meridiemBtnActive {
-  background: #0f172a;
-  color: #ffffff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
 }
 
 .loadRow {

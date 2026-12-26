@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { buildDepartureIso, parseDepartureParts } from '../utils/format';
 import { sampleRamp } from './heatmapRenderer';
 import {
   classifyCombinedRisk,
@@ -184,35 +183,5 @@ describe('Heatmap Color Ramp & Truck Progress Interpolation', () => {
     expect(end?.mile).toBe(120);
     expect(end?.status).toBe('arrived');
     expect(end?.activeRisk).toBe('moderate');
-  });
-
-  it('parses and formats 12-hour AM/PM departure inputs accurately', () => {
-    expect(parseDepartureParts('2026-12-26T00:00')).toEqual({
-      date: '2026-12-26',
-      hour12: 12,
-      minute: 0,
-      meridiem: 'AM',
-    });
-    expect(parseDepartureParts('2026-12-26T12:30')).toEqual({
-      date: '2026-12-26',
-      hour12: 12,
-      minute: 30,
-      meridiem: 'PM',
-    });
-    expect(parseDepartureParts('2026-12-25T21:15')).toEqual({
-      date: '2026-12-25',
-      hour12: 9,
-      minute: 15,
-      meridiem: 'PM',
-    });
-    expect(
-      buildDepartureIso({ date: '2026-12-26', hour12: 12, minute: 0, meridiem: 'AM' }),
-    ).toBe('2026-12-26T00:00');
-    expect(
-      buildDepartureIso({ date: '2026-12-26', hour12: 12, minute: 30, meridiem: 'PM' }),
-    ).toBe('2026-12-26T12:30');
-    expect(
-      buildDepartureIso({ date: '2026-12-25', hour12: 9, minute: 15, meridiem: 'PM' }),
-    ).toBe('2026-12-25T21:15');
   });
 });

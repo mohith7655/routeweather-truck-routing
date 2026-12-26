@@ -77,32 +77,6 @@ export function formatForecastMoment(
   }
 }
 
-export interface DepartureParts {
-  date: string; // YYYY-MM-DD
-  hour12: number; // 1..12
-  minute: number; // 0..59
-  meridiem: 'AM' | 'PM';
-}
-
-export function parseDepartureParts(isoLocal: string): DepartureParts {
-  const [datePart = '', timePart = '08:00'] = isoLocal.split('T');
-  const [hRaw = '8', mRaw = '0'] = timePart.split(':');
-  const h24 = Math.max(0, Math.min(23, Number.parseInt(hRaw, 10) || 0));
-  const minute = Math.max(0, Math.min(59, Number.parseInt(mRaw, 10) || 0));
-  const meridiem: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
-  const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return { date: datePart, hour12, minute, meridiem };
-}
-
-export function buildDepartureIso(parts: DepartureParts): string {
-  const clampedH12 = Math.max(1, Math.min(12, Math.round(parts.hour12)));
-  const clampedMin = Math.max(0, Math.min(59, Math.round(parts.minute)));
-  let h24 = clampedH12 % 12;
-  if (parts.meridiem === 'PM') h24 += 12;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${parts.date}T${pad(h24)}:${pad(clampedMin)}`;
-}
-
 export function defaultDepartureInputValue(timeZone?: string): string {
   const now = new Date();
   now.setMinutes(Math.ceil(now.getMinutes() / 15) * 15, 0, 0);

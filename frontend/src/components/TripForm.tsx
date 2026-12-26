@@ -1,14 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
 import { ArrowUpDown, Compass, Loader2 } from 'lucide-react';
 import { describeLoadRuleTier } from '../engine/riskRules';
 import type { IntervalMiles, PlaceSuggestion } from '../types/routing';
-import {
-  DEMO_CORRIDORS,
-  type CorridorPreset,
-  buildDepartureIso,
-  parseDepartureParts,
-  shortTimeZoneName,
-} from '../utils/format';
+import { DEMO_CORRIDORS, type CorridorPreset, shortTimeZoneName } from '../utils/format';
 import { PlaceSearchInput } from './PlaceSearchInput';
 import styles from './TripForm.module.css';
 
@@ -51,87 +44,6 @@ export function TripForm({
 }: TripFormProps) {
   const loadRule = describeLoadRuleTier(loadLb);
   const canSubmit = Boolean(origin && destination && departure && !loading);
-
-  const parsedDep = parseDepartureParts(departure);
-  const pad2 = (n: number) => String(n).padStart(2, '0');
-  const [hourText, setHourText] = useState(() => pad2(parsedDep.hour12));
-  const [minuteText, setMinuteText] = useState(() => pad2(parsedDep.minute));
-  const minuteInputRef = useRef<HTMLInputElement>(null);
-  const editingTimeRef = useRef(false);
-
-  // Keep HH / MM text boxes synced when departure changes externally (e.g., preset or origin timezone change)
-  useEffect(() => {
-    if (editingTimeRef.current) {
-      editingTimeRef.current = false;
-      return;
-    }
-    const p = parseDepartureParts(departure);
-    setHourText(pad2(p.hour12));
-    setMinuteText(pad2(p.minute));
-  }, [departure]);
-
-  const commitTime = (next: Partial<typeof parsedDep>) => {
-    editingTimeRef.current = true;
-    onDepartureChange(
-      buildDepartureIso({
-        ...parsedDep,
-        ...next,
-      }),
-    );
-  };
-
-  const handleHourChange = (raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, 2);
-    setHourText(digits);
-    if (!digits) return;
-    const num = Number.parseInt(digits, 10);
-    if (num >= 1 && num <= 12) {
-      commitTime({ hour12: num });
-      if (digits.length === 2) {
-        // Defer focus advance until after React flushes state so onBlur never reads a stale closure
-        requestAnimationFrame(() => {
-          minuteInputRef.current?.focus();
-          minuteInputRef.current?.select();
-        });
-      }
-    }
-  };
-
-  const handleHourBlur = (rawValue: string) => {
-    const num = Number.parseInt(rawValue.replace(/\D/g, ''), 10);
-    const valid = Number.isNaN(num) || num < 1 ? parsedDep.hour12 : Math.min(12, num);
-    setHourText(pad2(valid));
-    commitTime({ hour12: valid });
-  };
-
-  const handleMinuteChange = (raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, 2);
-    setMinuteText(digits);
-    if (!digits) return;
-    const num = Number.parseInt(digits, 10);
-    if (num >= 0 && num <= 59) {
-      commitTime({ minute: num });
-    }
-  };
-
-  const handleMinuteBlur = (rawValue: string) => {
-    const num = Number.parseInt(rawValue.replace(/\D/g, ''), 10);
-    const valid = Number.isNaN(num) ? parsedDep.minute : Math.max(0, Math.min(59, num));
-    setMinuteText(pad2(valid));
-    commitTime({ minute: valid });
-  };
-
-  const stepHour = (delta: number) => {
-    const next = ((parsedDep.hour12 - 1 + delta + 12) % 12) + 1;
-    setHourText(pad2(next));
-    commitTime({ hour12: next });
-  };
-
-  const stepMinute = (delta: number) => {
-    const next = (parsedDep.minute + delta + 60) % 60;
-    setMinuteText(pad2(next));
-    commitTime({ minute: next });
-  };
 
   const loadBannerClass =
     loadRule.tier === 'heavy'
@@ -198,94 +110,19 @@ export function TripForm({
 
       <div className={styles.field}>
         <div className={styles.fieldHeader}>
-          <label htmlFor="departure-date-input">Departure (Origin Local Time)</label>
+          <label htmlFor="departure-input">Departure (Origin Local Time)</label>
           {originTimezone && (
             <span className={styles.tzPill}>{shortTimeZoneName(originTimezone)}</span>
           )}
         </div>
-        <div className={styles.departureGrid}>
-          <input
-            id="departure-date-input"
-            type="date"
-            aria-label="Departure date"
-            className={`${styles.dateInput} tabular`}
-            value={parsedDep.date}
-            onChange={(e) => {
-              if (e.target.value) {
-                onDepartureChange(buildDepartureIso({ ...parsedDep, date: e.target.value }));
-              }
-            }}
-            required
-          />
-
-          <div className={styles.timeBox} aria-label="Departure time">
-            <input
-              id="departure-hour-input"
-              type="text"
-              inputMode="numeric"
-              aria-label="Departure hour (1 to 12)"
-              placeholder="HH"
-              maxLength={2}
-              className={`${styles.timePartInput} mono`}
-              value={hourText}
-              onFocus={(e) => e.currentTarget.select()}
-              onChange={(e) => handleHourChange(e.target.value)}
-              onBlur={(e) => handleHourBlur(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  stepHour(1);
-                } else if (e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  stepHour(-1);
-                }
-              }}
-            />
-            <span className={styles.timeColon} aria-hidden="true">
-              :
-            </span>
-            <input
-              ref={minuteInputRef}
-              id="departure-minute-input"
-              type="text"
-              inputMode="numeric"
-              aria-label="Departure minute (00 to 59)"
-              placeholder="MM"
-              maxLength={2}
-              className={`${styles.timePartInput} mono`}
-              value={minuteText}
-              onFocus={(e) => e.currentTarget.select()}
-              onChange={(e) => handleMinuteChange(e.target.value)}
-              onBlur={(e) => handleMinuteBlur(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  stepMinute(1);
-                } else if (e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  stepMinute(-1);
-                }
-              }}
-            />
-
-            <div className={styles.meridiemGroup} role="radiogroup" aria-label="AM or PM">
-              {(['AM', 'PM'] as const).map((period) => (
-                <button
-                  key={period}
-                  type="button"
-                  role="radio"
-                  aria-checked={parsedDep.meridiem === period}
-                  className={`${styles.meridiemBtn} ${
-                    parsedDep.meridiem === period ? styles.meridiemBtnActive : ''
-                  }`}
-                  onClick={() => commitTime({ meridiem: period })}
-                >
-                  {period}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <input
+          id="departure-input"
+          type="datetime-local"
+          className={`${styles.dateInput} tabular`}
+          value={departure}
+          onChange={(e) => onDepartureChange(e.target.value)}
+          required
+        />
       </div>
 
       <div className={styles.field}>
