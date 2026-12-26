@@ -88,14 +88,17 @@ export function TripForm({
     if (num >= 1 && num <= 12) {
       commitTime({ hour12: num });
       if (digits.length === 2) {
-        minuteInputRef.current?.focus();
-        minuteInputRef.current?.select();
+        // Defer focus advance until after React flushes state so onBlur never reads a stale closure
+        requestAnimationFrame(() => {
+          minuteInputRef.current?.focus();
+          minuteInputRef.current?.select();
+        });
       }
     }
   };
 
-  const handleHourBlur = () => {
-    const num = Number.parseInt(hourText, 10);
+  const handleHourBlur = (rawValue: string) => {
+    const num = Number.parseInt(rawValue.replace(/\D/g, ''), 10);
     const valid = Number.isNaN(num) || num < 1 ? parsedDep.hour12 : Math.min(12, num);
     setHourText(pad2(valid));
     commitTime({ hour12: valid });
@@ -111,8 +114,8 @@ export function TripForm({
     }
   };
 
-  const handleMinuteBlur = () => {
-    const num = Number.parseInt(minuteText, 10);
+  const handleMinuteBlur = (rawValue: string) => {
+    const num = Number.parseInt(rawValue.replace(/\D/g, ''), 10);
     const valid = Number.isNaN(num) ? parsedDep.minute : Math.max(0, Math.min(59, num));
     setMinuteText(pad2(valid));
     commitTime({ minute: valid });
@@ -227,7 +230,7 @@ export function TripForm({
               value={hourText}
               onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => handleHourChange(e.target.value)}
-              onBlur={handleHourBlur}
+              onBlur={(e) => handleHourBlur(e.currentTarget.value)}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp') {
                   e.preventDefault();
@@ -253,7 +256,7 @@ export function TripForm({
               value={minuteText}
               onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => handleMinuteChange(e.target.value)}
-              onBlur={handleMinuteBlur}
+              onBlur={(e) => handleMinuteBlur(e.currentTarget.value)}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp') {
                   e.preventDefault();
