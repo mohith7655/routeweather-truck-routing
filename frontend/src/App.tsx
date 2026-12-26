@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, AlertTriangle, Info, ListFilter, Truck } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Info, ListFilter } from 'lucide-react';
 import { CheckpointDrawer } from './components/CheckpointDrawer';
 import { CorridorMap } from './components/CorridorMap';
 import { ForecastTimeline } from './components/ForecastTimeline';
@@ -233,14 +233,29 @@ export function App() {
       <aside className={styles.sidebar}>
         <header className={styles.brandHeader}>
           <div className={styles.brandLeft}>
-            <div className={styles.brandLogo}>
-              <Truck size={18} />
-            </div>
-            <div>
-              <h1 className={styles.brandTitle}>RouteWeather</h1>
-              <p className={styles.brandSub}>Weather-Aware Truck Route Planner</p>
+            <svg
+              className={styles.spotterMark}
+              width="34"
+              height="24"
+              viewBox="0 0 34 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="5.5" cy="6" r="4.5" fill="#F84960" />
+              <circle cx="5.5" cy="18" r="4.5" fill="#008080" />
+              <circle cx="17" cy="18" r="4.5" fill="#BCDDDE" />
+              <circle cx="28.5" cy="18" r="4.5" fill="#FFFFFF" />
+            </svg>
+            <div className={styles.brandText}>
+              <div className={styles.brandWordmarkRow}>
+                <h1 className={styles.brandTitle}>
+                  spotter<span className={styles.brandTld}>.ai</span>
+                </h1>
+              </div>
+              <p className={styles.brandSub}>Weather-Aware Truck Routing</p>
             </div>
           </div>
+          <span className={styles.brandBadge}>Routing</span>
         </header>
 
         <div className={styles.sidebarScroll}>
