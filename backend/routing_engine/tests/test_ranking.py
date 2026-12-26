@@ -108,13 +108,15 @@ def test_ranking_priority_order():
     assert res.ordered_indices == [1, 0]
     assert "High miles" in res.reasons_by_index[1]
 
-    # 4) Equal Severe & High -> Lowest average risk wins
+    # 4) Equal Severe & High -> Lowest average risk wins (and explains longer-drive tradeoff!)
     res = rank_routes([
-        _score(low=50, mod=50, seconds=3000),   # avg = 0.50
-        _score(low=80, mod=20, seconds=4200),   # avg = 0.20
+        _score(low=50, mod=50, seconds=3000),   # avg = 0.50, 50m
+        _score(low=80, mod=20, seconds=4200),   # avg = 0.20, 70m (+20m longer)
     ])
     assert res.ordered_indices == [1, 0]
     assert "average risk" in res.reasons_by_index[1]
+    assert "20m longer" in res.reasons_by_index[1]
+    assert "extra calm miles" in res.reasons_by_index[1]
 
     # 5) Equal risk across the board -> Shortest travel time wins
     res = rank_routes([

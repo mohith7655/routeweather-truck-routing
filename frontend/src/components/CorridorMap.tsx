@@ -611,7 +611,7 @@ export function CorridorMap({
         trip.corridor_grid,
         heatmapData,
         trip.routes,
-        420,
+        240,
       );
       renderer.drawFrame(forecastHour, heatmapMode, trip.load_lb);
       rendererRef.current = renderer;
@@ -678,14 +678,15 @@ export function CorridorMap({
         renderer.drawFrame(forecastHour, heatmapMode, trip.load_lb);
         const src = map.getSource(SRC_HEATMAP) as maplibregl.CanvasSource | undefined;
         if (src) {
-          src.play();
-          if (!playing) {
-            // Upload exactly one frame then pause to keep idle GPU utilization at 0%
+          if (playing) {
+            if (!src._playing) src.play();
+          } else {
+            src.play();
             map.once('render', () => {
               src.pause();
             });
+            map.triggerRepaint();
           }
-          map.triggerRepaint();
         }
       }
     }

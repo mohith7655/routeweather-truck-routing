@@ -747,17 +747,23 @@ def fetch_distinct_routes(
                 if _is_distinct_and_sane(cand, accepted, fastest_seconds, origin, destination):
                     accepted.append(cand)
 
-    # Stage 3: Road-relative + chord-perpendicular via-waypoints to find remaining corridors
+    # Stage 3: Via-waypoints to uncover remaining distinct highway corridors.
+    # On long corridors (>500 mi) or OSRM fallback, wide chord-perpendicular offsets (14%-26%
+    # = 150-650 mi) find truly separate interstates (e.g. I-80 vs I-70 vs I-40 coast-to-coast);
+    # on shorter/peninsula corridors, road-relative tight/wide offsets stay cleanly on land.
     if len(accepted) < TARGET_ROUTE_COUNT:
-        via_points = route_relative_via_candidates(accepted[0]) + perpendicular_via_candidates(
-            origin, destination
+        chord_vias = perpendicular_via_candidates(origin, destination)
+        rel_vias = route_relative_via_candidates(accepted[0])
+        via_points = (
+            chord_vias + rel_vias
+            if (straight_miles > 500.0 or provider.id == "osrm")
+            else rel_vias + chord_vias
         )
         if domestic_us:
             domestic_vias = [v for v in via_points if not is_outside_us_land(v.lat, v.lon)]
             via_points = domestic_vias if domestic_vias else via_points
 
-        max_probes = 6 if provider.id == "valhalla" else 4
-        probe_vias = via_points[:max_probes]
+        probe_vias = via_points[:6]
         via_routes: list[RouteOption] = []
 
         if provider.id == "valhalla":
@@ -784,7 +790,8 @@ def fetch_distinct_routes(
                         accepted.append(cand)
                         break
         else:
-            with ThreadPoolExecutor(max_workers=4) as pool:
+            # Run all 6 OSRM probes in a single parallel wave (~4-6s total, well inside proxy timeout)
+            with ThreadPoolExecutor(max_workers=6) as pool:
                 futures = {
                     pool.submit(
                         _dispatch_query,

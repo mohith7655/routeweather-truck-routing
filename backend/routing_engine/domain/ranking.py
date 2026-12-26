@@ -111,10 +111,17 @@ def _explain_difference(
             )
         if kind == "risk":
             adj = "lower" if is_better else "higher"
-            return (
-                f"{prefix}: {adj} average risk "
-                f"({my_text} vs {other_text} on {other_label})."
-            )
+            base = f"{prefix}: {adj} average risk ({my_text} vs {other_text} on {other_label})."
+            # When ranking picks a noticeably slower route because extra calm miles dilute
+            # average risk (strict PDF priority: average risk before travel time), explain why.
+            if is_better and mine.total_seconds > other.total_seconds + 300:
+                extra = _format_duration(mine.total_seconds - other.total_seconds)
+                return (
+                    f"{prefix}: {adj} average risk ({my_text} vs {other_text} on {other_label}). "
+                    f"Even though this route is {extra} longer, extra calm miles lower its overall "
+                    f"average risk (ranked before travel time)."
+                )
+            return base
         adj = "fewer" if is_better else "more"
         return f"{prefix}: {adj} {name} ({my_text} vs {other_text} on {other_label})."
 
