@@ -4,8 +4,8 @@ Multi-provider Commercial Truck Routing Service.
 Provider priority (ROUTING_PROVIDER=auto):
   1. TomTom Commercial Truck (if TOMTOM_API_KEY is set)      -> truck_profile=True
   2. OpenRouteService HGV Truck (if ORS_API_KEY is set)      -> truck_profile=True
-  3. FOSSGIS Valhalla Native Truck (zero-key default <=900mi)-> truck_profile=True
-  4. OSRM Highway Fallback (>900 mi without key, 65 mph cap) -> truck_profile=False
+  3. FOSSGIS Valhalla Native Truck (zero-key default <=925mi)-> truck_profile=True
+  4. OSRM Highway Fallback (>925 mi without key, 65 mph cap) -> truck_profile=False
 
 Safety & quality invariants:
   - Origin/Destination Snap Check: rejects any route whose snapped start/end is >30 mi
@@ -362,7 +362,13 @@ def _parse_osrm_route(route_json: dict) -> RouteOption | None:
     )
 
 
-def _query_osrm(waypoints: list[Coordinate], *, alternatives: bool) -> list[RouteOption]:
+def _query_osrm(
+    waypoints: list[Coordinate],
+    *,
+    alternatives: bool,
+    timeout: float = 12.0,
+    retries: int = 1,
+) -> list[RouteOption]:
     coord_str = ";".join(f"{pt.lon:.5f},{pt.lat:.5f}" for pt in waypoints)
     url = f"{OSRM_BASE_URL}/{coord_str}"
     params = {
@@ -372,7 +378,7 @@ def _query_osrm(waypoints: list[Coordinate], *, alternatives: bool) -> list[Rout
         "annotations": "duration",
         "alternatives": "3" if alternatives else "false",
     }
-    data = request_json("OSRM routing service", url, params=params, timeout=18.0, retries=1)
+    data = request_json("OSRM routing service", url, params=params, timeout=timeout, retries=retries)
     if data.get("code") != "Ok":
         return []
     routes: list[RouteOption] = []
@@ -533,6 +539,7 @@ def _dispatch_query(
     alternatives: bool,
     domestic_us: bool = False,
     exclude_locations: list[Coordinate] | None = None,
+    is_extra_probe: bool = False,
 ) -> list[RouteOption]:
     if provider.id == "tomtom":
         return _query_tomtom(waypoints, load_lb, alternatives=alternatives)
@@ -546,7 +553,13 @@ def _dispatch_query(
             domestic_us=domestic_us,
             exclude_locations=exclude_locations,
         )
-    return _query_osrm(waypoints, alternatives=alternatives)
+    # Cap extra via-probe timeouts sharply so one slow alternate never stalls the whole trip
+    return _query_osrm(
+        waypoints,
+        alternatives=alternatives,
+        timeout=7.5 if is_extra_probe else 12.0,
+        retries=0 if is_extra_probe else 1,
+    )
 
 
 def _endpoints_match(route: RouteOption, origin: Coordinate, destination: Coordinate) -> bool:
@@ -790,24 +803,31 @@ def fetch_distinct_routes(
                         accepted.append(cand)
                         break
         else:
-            # Run all 6 OSRM probes in a single parallel wave (~4-6s total, well inside proxy timeout)
-            with ThreadPoolExecutor(max_workers=6) as pool:
-                futures = {
-                    pool.submit(
-                        _dispatch_query,
-                        provider,
-                        [origin, via, destination],
-                        load_lb,
-                        alternatives=False,
-                        domestic_us=domestic_us,
-                    ): via
-                    for via in probe_vias
-                }
-                for future in as_completed(futures):
+            # Run all 6 OSRM probes in parallel with a tight 8.5s wall-clock budget so one
+            # slow lookup can never stall the whole response (was 17-18s in production logs).
+            pool = ThreadPoolExecutor(max_workers=6)
+            futures = {
+                pool.submit(
+                    _dispatch_query,
+                    provider,
+                    [origin, via, destination],
+                    load_lb,
+                    alternatives=False,
+                    domestic_us=domestic_us,
+                    is_extra_probe=True,
+                ): via
+                for via in probe_vias
+            }
+            try:
+                for future in as_completed(futures, timeout=8.5):
                     try:
                         via_routes.extend(future.result())
                     except ProviderError:
                         continue
+            except TimeoutError:
+                pass
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
 
             via_routes.sort(key=lambda r: r.total_seconds)
             for cand in via_routes:

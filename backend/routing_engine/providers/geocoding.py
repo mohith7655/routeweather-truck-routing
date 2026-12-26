@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
+
 from django.core.cache import cache
 
 from ..domain.checkpoints import timezone_name_at
@@ -230,7 +232,8 @@ def search_places(query: str) -> list[dict]:
     if len(normalized) < 2:
         return []
 
-    cache_key = f"geocode:v2:{normalized}"
+    digest = sha256(normalized.encode("utf-8")).hexdigest()[:24]
+    cache_key = f"geocode:v2:{digest}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached

@@ -61,7 +61,7 @@ def test_fetch_distinct_routes_synthesizes_via_corridors_when_needed():
     r_north = _fake_route([(39.74, -104.99), (42.3, -100.0), (41.26, -95.93)], "US-20 E", 31000.0)
     r_south = _fake_route([(39.74, -104.99), (38.3, -100.0), (41.26, -95.93)], "I-70 E", 32000.0)
 
-    def fake_dispatch(provider, waypoints, load_lb, *, alternatives, domestic_us=False, exclude_locations=None):
+    def fake_dispatch(provider, waypoints, load_lb, *, alternatives, domestic_us=False, exclude_locations=None, is_extra_probe=False):
         if len(waypoints) == 2 and not exclude_locations:
             return [r_direct]
         if exclude_locations:
@@ -112,7 +112,7 @@ def test_domestic_us_route_preferred_over_canada_shortcut():
         20000.0,
     )
 
-    def fake_dispatch(provider, waypoints, load_lb, *, alternatives, domestic_us=False, exclude_locations=None):
+    def fake_dispatch(provider, waypoints, load_lb, *, alternatives, domestic_us=False, exclude_locations=None, is_extra_probe=False):
         if len(waypoints) == 2 and not exclude_locations:
             return [r_canada, r_us]
         return []

@@ -112,13 +112,22 @@ def _explain_difference(
         if kind == "risk":
             adj = "lower" if is_better else "higher"
             base = f"{prefix}: {adj} average risk ({my_text} vs {other_text} on {other_label})."
-            # When ranking picks a noticeably slower route because extra calm miles dilute
-            # average risk (strict PDF priority: average risk before travel time), explain why.
+            # When ranking picks a noticeably slower route because average risk ranks before
+            # travel time, give the ACTUAL reason (fewer Moderate miles vs extra Low-risk miles).
             if is_better and mine.total_seconds > other.total_seconds + 300:
                 extra = _format_duration(mine.total_seconds - other.total_seconds)
+                my_mod = mine.miles_by_risk[RiskLevel.MODERATE]
+                other_mod = other.miles_by_risk[RiskLevel.MODERATE]
+                if my_mod < other_mod:
+                    return (
+                        f"{prefix}: {adj} average risk ({my_text} vs {other_text} on {other_label}). "
+                        f"Even though this route is {extra} longer, it avoids Moderate risk miles "
+                        f"({format_display_miles(my_mod):g} mi vs {format_display_miles(other_mod):g} mi), "
+                        f"lowering its overall average risk (ranked before travel time)."
+                    )
                 return (
                     f"{prefix}: {adj} average risk ({my_text} vs {other_text} on {other_label}). "
-                    f"Even though this route is {extra} longer, extra calm miles lower its overall "
+                    f"Even though this route is {extra} longer, extra Low-risk miles lower its overall "
                     f"average risk (ranked before travel time)."
                 )
             return base
