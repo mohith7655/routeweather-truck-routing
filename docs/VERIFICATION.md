@@ -12,10 +12,10 @@ Engineering reference documenting design decisions, exact specification complian
 | User inputs: Origin, Destination, Departure, Load Weight | `PlaceSearchInput` (with Swap & 4 US presets), `datetime-local` with live origin IANA timezone pill, `0–80,000 lb` slider + numeric box | Yes |
 | 3 distinct route options via routing API | Valhalla native truck costing (`costing="truck"`, 72 ft / 13.5 ft / 8.5 ft / 5 axles / 35,000 lb tare + cargo, `use_ferry=0`, US border penalty) up to 925 mi straight-line; parallel OSRM fallback (`65 mph` cap) beyond 925 mi; optional TomTom / OpenRouteService HGV via `.env` | Yes (50+ live trips) |
 | Weather every `10 / 25 / 50` miles at checkpoint ETA | Strictly validated `ChoiceField([10, 25, 50])`; Voronoi midpoint segment ownership conserves exact route distance; UTC arrival math displayed in each checkpoint's local IANA timezone (DST-safe via `tzfpy` + `zoneinfo`) | Yes |
-| Exact wind, rain, snow & load-weight rules | Pure domain functions in `backend/routing_engine/domain/risk.py` mirrored in `frontend/src/engine/riskRules.ts` — no premature rounding, conservative higher tier on shared boundaries, load rules never downgrade rain or snow | Yes (73 unit tests + 26 live trips / 78 routes) |
+| Exact wind, rain, snow & load-weight rules | Pure domain functions in `backend/routing_engine/domain/risk.py` mirrored in `frontend/src/engine/riskRules.ts` — no premature rounding, conservative higher tier on shared boundaries, load rules never downgrade rain or snow | Yes (74 unit tests + 26 live trips / 78 routes) |
 | Route recommendation order | Tier 0 `No Travel miles` safety guard, then exact spec order: **Severe miles → High miles → Distance-weighted Average Risk → Travel Time**; Do Not Travel advisory when all routes hit No Travel; explains Moderate-avoidance vs Low-mile dilution when a slower route wins | Yes |
 | Interactive map with routes, checkpoints, risk, ETAs & summaries | MapLibre GL Positron vector map with risk-colored segments, clickable route pills, risk-sorted WebGL checkpoint dots, telemetry popups, filterable Checkpoints drawer, responsive from `390×844` mobile to `1440×900` desktop | Yes |
-| Weather heatmap along corridor + `0–48h` forecast slider | One-shot `POST /api/trips/heatmap/` (49 hourly frames across up to 240 corridor cells); zero API calls during scrub/play; `Risk / Wind / Rain / Snow` layers; Play/Pause (`1x`/`2x`/`4x`), keyboard scrubbing, time-synced truck markers (`R1`/`R2`/`R3`) | Yes (`4–9 ms`/step) |
+| Weather heatmap along corridor + `0–48h` forecast slider | One-shot `POST /api/trips/heatmap/` (49 hourly frames across up to 240 corridor cells); zero API calls during scrub/play; `Risk` (with live Peak Wind/Rain/Snow chips + hover tooltip), `Wind`, `Rain`, and `Snow` layers; Play/Pause (`1x`/`2x`/`4x`), keyboard scrubbing, time-synced truck markers (`R1`/`R2`/`R3`) | Yes (`4–9 ms`/step) |
 
 ---
 
@@ -46,7 +46,7 @@ Engineering reference documenting design decisions, exact specification complian
 
 ### Automated Tests (Zero Network Dependency)
 - **Backend (`pytest`):** **66 passed** (`test_risk.py`, `test_ranking.py`, `test_geometry_checkpoints.py`, `test_providers_and_api.py`).
-- **Frontend (`vitest` + `tsc --noEmit`):** **7 passed**, 0 TypeScript errors.
+- **Frontend (`vitest` + `tsc --noEmit`):** **8 passed**, 0 TypeScript errors.
 
 ### Live Production Verification (`routeweather-truck-routing.netlify.app`)
 - **Corridor coverage & speed:**

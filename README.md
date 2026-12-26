@@ -5,7 +5,6 @@ A **React + TypeScript + MapLibre GL** and **Django + Django REST Framework** we
 - **Hosted Application (Netlify + Railway):** https://routeweather-truck-routing.netlify.app
 - **GitHub Repository:** https://github.com/mohith7655/routeweather-truck-routing
 - **Django Backend Health Check:** https://weather-truck-routing-production-d6e8ebf7.up.railway.app/api/health/
-- **Walkthrough Video (Loom):** *(add your 5–10 min Loom link here after recording)*
 
 ![RouteWeather comparing three Valhalla commercial truck routes from Denver to Chicago with ETA checkpoints, feathered weather corridor heatmap, and 48-hour forecast slider.](docs/screenshot.png)
 
@@ -17,7 +16,7 @@ A **React + TypeScript + MapLibre GL** and **Django + Django REST Framework** we
 - **ETA-Matched Checkpoint Weather (10 / 25 / 50 mi)**: Places checkpoints along exact highway geometry using Voronoi midpoint boundaries so summed risk miles equal exact route distance. Cumulative driving time is calculated in UTC and displayed in each checkpoint's local IANA timezone (DST-safe), sampling Open-Meteo at each checkpoint's specific arrival hour.
 - **Exact Risk & Load-Weight Rules**: Implements every Wind, Rain, Snow, and Load-Weight escalation rule without premature rounding, with per-checkpoint factor attribution (`wind`, `rain`, `snow`, `load_30k_no_travel`, `load_40k_severe`).
 - **Transparent Route Recommendation**: Ranks routes by **No Travel miles → Severe miles → High miles → Distance-weighted Average Risk → Travel Time**, generating plain-English rationale citing the exact deciding metric (including longer-route average-risk tradeoffs), plus a **Do Not Travel** advisory whenever all routes hit No Travel conditions.
-- **Smooth 0–48 Hour Corridor Weather Heatmap**: Fetches the 49-hour corridor grid once in the background and renders C² quintic smootherstep spatial + linear temporal interpolation with a zero-allocation `Uint32Array` active-pixel pass and 512-entry packed RGBA color LUTs uploaded to a MapLibre GL `CanvasSource` (**4–9 ms/step**). Supports **Combined Risk**, **Wind**, **Rain**, and **Snow** overlays, Play/Pause (`1x`/`2x`/`4x`), keyboard scrubbing, and synchronized live truck markers showing where each truck sits at `departure + t`.
+- **Smooth 0–48 Hour Corridor Weather Heatmap**: Fetches the 49-hour corridor grid once in the background and renders C² quintic smootherstep spatial + linear temporal interpolation with a zero-allocation `Uint32Array` active-pixel pass and 512-entry packed RGBA color LUTs uploaded to a MapLibre GL `CanvasSource` (**4–9 ms/step**). Supports **Combined Risk** (with live corridor **Peak Wind / Rain / Snow** chips and a zero-lag hover tooltip showing all three factors and the dominant driver), **Wind**, **Rain**, and **Snow** overlays, Play/Pause (`1x`/`2x`/`4x`), keyboard scrubbing, and synchronized live truck markers showing where each truck sits at `departure + t`.
 
 ---
 
@@ -66,7 +65,7 @@ weather-truck-routing/
 │   │   │   ├── riskRules.ts        # Exact thresholds + continuous heatmap scoring
 │   │   │   ├── heatmapRenderer.ts  # Zero-allocation quintic smootherstep + packed LUT canvas engine
 │   │   │   ├── truckProgress.ts    # Time-synced truck position interpolation
-│   │   │   └── engine.test.ts      # 7 Vitest unit tests
+│   │   │   └── engine.test.ts      # 8 Vitest unit tests
 │   │   ├── components/             # TripForm, PlaceSearchInput, RouteCards, CorridorMap,
 │   │   │                           # ForecastTimeline, CheckpointDrawer
 │   │   ├── services/api.ts         # Typed fetch client with AbortController
@@ -141,7 +140,7 @@ Open **http://localhost:5173** — Vite proxies `/api/*` straight to Django on `
 cd backend
 pytest -v
 
-# Frontend (7 unit tests, TypeScript check, Vite production bundle)
+# Frontend (8 unit tests, TypeScript check, Vite production bundle)
 cd frontend
 npm test
 npm run typecheck
@@ -187,12 +186,3 @@ See [docs/VERIFICATION.md](docs/VERIFICATION.md) for the full PDF compliance mat
 - **No Travel ranking safety guard:** Tier 0 (`No Travel miles`) is evaluated ahead of the spec's `Severe → High → Average Risk → Travel Time` criteria so a route crossing No Travel conditions never beats a drivable Severe route.
 - **Open-Meteo rate limit:** Single trips and normal browsing stay well inside Open-Meteo's free tier (600 coordinates/min); rapid back-to-back uncached requests can return a polite `429` retry message.
 - **Forecast horizon:** Checkpoints beyond Open-Meteo's 16-day window are marked *No forecast* and recommendation is withheld until complete coverage exists.
-
----
-
-## 5–10 Minute Loom Walkthrough Guide
-
-1. **Problem & Live Demo (2 min)**: Load *Denver → Chicago* or *Sacramento → Reno* at `42,000 lb` and `25 mi` interval. Show the 3 distinct truck routes, risk-colored highway segments, stacked risk bars, and recommendation rationale.
-2. **Load Rules & Interval Switching (1.5 min)**: Toggle load weight below `30,000 lb` vs `45,000 lb` to show the live load-rule banner and risk escalation on windy segments; switch interval between `10 / 25 / 50 mi` and click checkpoints to inspect local ETAs and triggered rules.
-3. **Smooth Corridor Heatmap & 0–48h Slider (2 min)**: Play and scrub the 0–48h slider, switch across **Risk / Wind / Rain / Snow**, and highlight the synchronized truck markers moving along each route relative to advancing storm fronts.
-4. **Architecture & Code Quality (2 min)**: Walk through `backend/routing_engine/domain/` (pure risk/ranking/Voronoi checkpoints), `providers/routing.py` (Valhalla truck costing, border/ocean guards, `exclude_locations` + via-waypoint synthesis), `frontend/src/engine/heatmapRenderer.ts` (zero-allocation quintic smootherstep + packed RGBA LUT canvas renderer), and the **73 automated tests** (`66` pytest + `7` vitest).
