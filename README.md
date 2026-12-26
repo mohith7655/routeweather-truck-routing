@@ -17,7 +17,7 @@ A **React + TypeScript + MapLibre GL** and **Django + Django REST Framework** we
 - **ETA-Matched Checkpoint Weather (10 / 25 / 50 mi)**: Places checkpoints along exact highway geometry using Voronoi midpoint boundaries so summed risk miles equal exact route distance. Cumulative driving time is calculated in UTC and displayed in each checkpoint's local IANA timezone (DST-safe), sampling Open-Meteo at each checkpoint's specific arrival hour.
 - **Exact Risk & Load-Weight Rules**: Implements every Wind, Rain, Snow, and Load-Weight escalation rule without premature rounding, with per-checkpoint factor attribution (`wind`, `rain`, `snow`, `load_30k_no_travel`, `load_40k_severe`).
 - **Transparent Route Recommendation**: Ranks routes by **No Travel miles → Severe miles → High miles → Distance-weighted Average Risk → Travel Time**, generating plain-English rationale citing the exact deciding metric (including longer-route average-risk tradeoffs), plus a **Do Not Travel** advisory whenever all routes hit No Travel conditions.
-- **Smooth 0–48 Hour Corridor Weather Heatmap**: Fetches the 49-hour corridor grid once in the background and renders C² quintic smootherstep spatial + linear temporal interpolation with a zero-allocation `Uint32Array` active-pixel pass and 512-entry packed RGBA color LUTs uploaded to a MapLibre GL `CanvasSource`. Supports **Combined Risk**, **Wind**, **Rain**, and **Snow** overlays, Play/Pause (`1x`/`2x`/`4x`), keyboard scrubbing, and synchronized live truck markers showing where each truck sits at `departure + t`.
+- **Smooth 0–48 Hour Corridor Weather Heatmap**: Fetches the 49-hour corridor grid once in the background and renders C² quintic smootherstep spatial + linear temporal interpolation with a zero-allocation `Uint32Array` active-pixel pass and 512-entry packed RGBA color LUTs uploaded to a MapLibre GL `CanvasSource` (**4–9 ms/step**). Supports **Combined Risk**, **Wind**, **Rain**, and **Snow** overlays, Play/Pause (`1x`/`2x`/`4x`), keyboard scrubbing, and synchronized live truck markers showing where each truck sits at `departure + t`.
 
 ---
 
@@ -172,6 +172,12 @@ docker run -p 8000:8000 -e DJANGO_DEBUG=false -e DJANGO_ALLOWED_HOSTS=localhost 
 ```
 
 For Render, push to GitHub and connect the repo — `render.yaml` configures health checks, secret key generation, and production env vars automatically.
+
+---
+
+## Documentation & Verification
+
+See [docs/VERIFICATION.md](docs/VERIFICATION.md) for the full PDF compliance matrix, multi-stage 3-route generation design, Open-Meteo sampling notes, **4–9 ms/step** heatmap benchmark, live corridor QA results, and known caveats.
 
 ---
 
